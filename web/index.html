@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FIC Control Tower</title>
+<meta name="claude:search" content="FIC Control Tower is a fictional owner-side facility investment and project management platform running entirely in the browser. Users browse an executive dashboard, facility portfolio, investment planning with LCC analysis, engineering review, project management with earned value, and facility lifecycle planning. Navy and white enterprise dashboard style with demo data.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.12.3/build/stlite.css">
+<style>
+/* VOICE: enterprise control tower, calm
+   IDEA: an operations console booting up
+   PICTURE: the live app itself
+   COLOUR and TYPE: navy #0E2547 on #F4F6FA, Pretendard
+   LAYOUT: full-screen app, centred boot card while loading */
+html,body{margin:0;height:100%;background:#F4F6FA;font-family:Pretendard,-apple-system,"Segoe UI","Malgun Gothic",sans-serif}
+#boot{position:fixed;inset:0;display:grid;place-items:center;background:#F4F6FA;z-index:5}
+.card{width:min(440px,88vw);background:#fff;border:1px solid #E1E6EE;border-radius:10px;padding:28px}
+.brand{display:flex;gap:12px;align-items:center;color:#0E2547;font-weight:700;font-size:20px}
+.mark{width:36px;height:36px;border-radius:8px;background:#0E2547;display:flex;align-items:flex-end;justify-content:center;gap:3px;padding-bottom:8px;box-sizing:border-box}
+.mark i{width:5px;background:#fff;border-radius:1px}
+p{color:#475467;font-size:14px;line-height:1.6;margin:14px 0 0}
+.bar{height:6px;background:#EEF2F7;border-radius:3px;margin-top:18px;overflow:hidden}
+.bar b{display:block;height:100%;width:35%;background:#1E4FA3;border-radius:3px;animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@media (prefers-reduced-motion:reduce){.bar b{animation:none;width:100%}}
+small{display:block;color:#98A2B3;font-size:12px;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="boot"><div class="card">
+<div class="brand"><div class="mark"><i style="height:9px"></i><i style="height:14px"></i><i style="height:19px"></i></div>FIC Control Tower</div>
+<p id="msg">브라우저에서 앱을 준비하고 있습니다. 처음 열 때 30초~1분 정도 걸립니다 (Python 실행 환경 다운로드).</p>
+<div class="bar"><b></b></div>
+<small>개인 포트폴리오용 가상 시스템 · DEMO 데이터 · 입력한 데이터는 이 브라우저에만 저장됩니다.</small>
+</div></div>
+<div id="root"></div>
+<script type="module">
+{
+const base = new URL(".", location.href).href;
+const names = ["app.py", "components/__init__.py", "components/charts.py", "components/format.py", "components/forms.py", "components/icons.py", "components/kpi_cards.py", "components/lcc_view.py", "components/sidebar.py", "components/tables.py", "config.py", "database/__init__.py", "database/db.py", "database/schema.sql", "database/seed_data.py", "pages/01_dashboard.py", "pages/02_facility_portfolio.py", "pages/03_investment_planning.py", "pages/04_engineering_review.py", "pages/05_project_management.py", "pages/06_facility_lifecycle.py", "services/__init__.py", "services/capex_calculator.py", "services/dashboard_data.py", "services/investment_analyzer.py", "services/lcc_calculator.py", "services/lcc_service.py", "services/lifecycle_calculator.py", "services/lifecycle_service.py", "services/pm_service.py", "services/portfolio_metrics.py", "services/project_calculator.py", "services/project_control.py", "services/report_generator.py", "services/utility_calculator.py"];
+const files = {};
+for (const n of names) files[n] = { url: base + n };
+const theme = {
+  base: "light", primaryColor: "#1E4FA3", backgroundColor: "#F4F6FA", secondaryBackgroundColor: "#EEF2F7",
+  textColor: "#16202E", font: "Pretendard, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif",
+  headingFont: "Pretendard, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif",
+  baseRadius: "6px", borderColor: "#E1E6EE", showWidgetBorder: true, baseFontSize: 14,
+  fontFaces: [400, 500, 600, 700].map((w) => ({ family: "Pretendard", weight: w,
+    url: "https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/woff2/Pretendard-" +
+      { 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold" }[w] + ".woff2" })),
+  sidebar: { backgroundColor: "#0E2547", secondaryBackgroundColor: "#163563", textColor: "#D5DEEC", borderColor: "#22406E" },
+};
+const flat = {};
+for (const [k, v] of Object.entries(theme)) {
+  if (k === "sidebar") for (const [k2, v2] of Object.entries(v)) flat["theme.sidebar." + k2] = v2;
+  else flat["theme." + k] = v;
+}
+try {
+  const { mount } = await import("https://cdn.jsdelivr.net/npm/@stlite/browser@1.12.3/build/stlite.js");
+  mount({
+    entrypoint: "app.py",
+    files,
+    requirements: ["pandas", "plotly"],
+    idbfsMountpoints: ["/mnt/fic"],
+    streamlitConfig: { "client.showSidebarNavigation": false, "client.toolbarMode": "minimal", "browser.gatherUsageStats": false, ...flat },
+  }, document.getElementById("root"));
+  const hide = new MutationObserver(() => {
+    if (document.querySelector('[data-testid="stSidebar"], [data-testid="stMain"]')) { document.getElementById("boot").remove(); hide.disconnect(); }
+  });
+  hide.observe(document.getElementById("root"), { childList: true, subtree: true });
+} catch (e) {
+  document.getElementById("msg").textContent = "앱을 불러오지 못했습니다: " + String(e && e.message || e);
+}
+}
+</script>
+</body>
+</html>

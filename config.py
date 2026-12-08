@@ -1,11 +1,15 @@
 """Global configuration for FIC Control Tower."""
 import os
+import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = Path(os.environ.get("FIC_DB_PATH", BASE_DIR / "data" / "fic_control_tower.db"))
+# Browser build (stlite / Pyodide): DB lives in an IndexedDB-backed folder of the viewer's own browser
+IN_BROWSER = sys.platform == "emscripten"
+_default_db = Path("/mnt/fic/fic_control_tower.db") if IN_BROWSER else BASE_DIR / "data" / "fic_control_tower.db"
+DB_PATH = Path(os.environ.get("FIC_DB_PATH", _default_db))
 UPLOAD_DIR = BASE_DIR / "uploads"
-REPORT_DIR = BASE_DIR / "generated_reports"
+REPORT_DIR = Path("/tmp/generated_reports") if IN_BROWSER else BASE_DIR / "generated_reports"
 
 APP_TITLE = "FIC Control Tower"
 APP_SUBTITLE = "Owner's Facility Investment & Project Management Platform"

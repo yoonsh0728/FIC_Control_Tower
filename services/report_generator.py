@@ -5,16 +5,16 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 
 import config
 
-NAVY = PatternFill("solid", fgColor="0E2547")
-LIGHT = PatternFill("solid", fgColor="EEF2F7")
 
 
 def _style_sheet(ws, money_cols=(), pct_cols=(), widths=None):
+    # imported here so screens without Excel export still work where openpyxl is unavailable (browser build)
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    NAVY = PatternFill("solid", fgColor="0E2547")
     for c in ws[1]:
         c.fill, c.font = NAVY, Font(color="FFFFFF", bold=True)
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)

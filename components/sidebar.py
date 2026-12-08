@@ -139,6 +139,11 @@ def setup_page(title: str):
     st.set_page_config(page_title=f"{title} | {config.APP_TITLE}", page_icon=":material/domain:", layout="wide",
                        initial_sidebar_state="auto")
     db.init_db()   # idempotent; never resets user data
+    if config.IN_BROWSER and not st.session_state.get("_browser_seeded"):
+        # web demo: load DEMO data only into an empty database (existing browser data is never touched)
+        if db.list_sites().empty:
+            seed_data.seed()
+        st.session_state["_browser_seeded"] = True
     render_sidebar()
 
 
