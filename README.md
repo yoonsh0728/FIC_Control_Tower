@@ -50,8 +50,8 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 
 접속 방법
 - **어디서나 (권장):** Streamlit Community Cloud 에 배포한 `https://<이름>.streamlit.app` 링크 → PC·폰 공용. 데이터 유지를 위해 PostgreSQL 사용 (아래).
-- **같은 Wi-Fi 안에서:** `run_windows.bat` 은 보안상 **내 PC(localhost)에서만** 열리도록 실행합니다. 폰에서 접속하려면 직접
-  `.venv\Scripts\python.exe -m streamlit run app.py --server.address 0.0.0.0` 로 실행 → 표시되는 `Network URL` (예: `http://192.168.0.10:8501`) 을 폰에 입력.
+- **같은 Wi-Fi 안에서:** `run_windows.bat` 은 보안상 **내 PC(localhost)에서만** 열리도록 실행합니다. 폰에서 접속하려면
+  **`run_mobile_windows.bat`** 을 더블클릭 → 창에 표시되는 주소 (예: `http://192.168.0.10:8501`) 를 폰 브라우저에 입력 (PC와 폰이 같은 Wi-Fi).
   Windows 방화벽이 묻으면 *개인 네트워크* 허용.
 
 ## 데이터 저장 · 영속성
