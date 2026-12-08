@@ -91,3 +91,11 @@ erDiagram
 - 대안 비교: NPV = 연간순편익×연금현가계수 − 초기투자, 단순 회수기간(순편익 ≤ 0 → 회수 불가),
   **증분 분석**(기준 대안 대비 ΔCAPEX·Δ순편익), 재무+기술·운영 가중 종합점수 (최저가 자동추천 아님)
 - Phase 1 가정: 연간 금액 일정, 상승률·잔존가치·교체비 미반영 → Phase 3 LCC 엔진에서 고도화
+
+## Phase 4 — Project Management (owner level)
+- 테이블: `contracts`, `change_orders`, `milestones`, `monthly_plans`, `decisions` (+ `risks` CRUD)
+- 계산: `services/project_control.py` — EVM(PV·EV·AC·CPI·SPI·EAC·VAC·TCPI), S-curve, 마일스톤 지연, 설계변경 요약, 낙찰률, 잠재 준공금액
+- 조립: `services/pm_service.py` — 프로젝트 번들, 포트폴리오 표, 대장↔프로젝트 관리값 정합성 점검(자동 덮어쓰기 없음, 사용자가 "반영" 클릭 시에만 저장)
+- 보고: `report_generator.export_monthly_report` — Cover·Narrative·Cost·EVM·Milestones·Changes·Risks·Decisions
+- 대시보드: 월별 추이에 계획(Plan) 연결, Pending Decisions 를 의사결정 대장 기준으로 표시
+- 범위 제외: 시공사 현장 관리(시공도, 물량, 작업일보, 자재 반입, 검측)

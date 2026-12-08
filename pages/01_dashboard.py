@@ -74,25 +74,37 @@ kpi_cards([
 a1, a2, a3 = st.columns([1.45, 1.15, 1], gap="medium")
 with a1, st.container(key="card_trend"):
     card_header("Monthly Investment Trend", f"월별 집행액 · 누적 ({period})")
-    sp = D["spend"]
-    if sp.empty:
+    sp, pl = D["spend"], D["plans"]
+    if sp.empty and pl.empty:
         st.markdown('<div class="empty">월별 집행 데이터가 없습니다.</div>', unsafe_allow_html=True)
     else:
-        m = sp.groupby("month", as_index=False).amount.sum().sort_values("month")
-        m["cum"] = m.amount.cumsum()
+        last_act = sp.month.max() if len(sp) else None
+        m = (sp.groupby("month").amount.sum().to_frame()
+             .join(pl.groupby("month").planned_amount.sum(), how="outer").reset_index().sort_values("month"))
+        m["cum"] = m.amount.fillna(0).cumsum().where(m.month <= last_act) if last_act else None
+        m["cum_plan"] = m.planned_amount.fillna(0).cumsum()
         if PERIODS[period]:
-            last = pd.Period(m.month.max(), "M")
-            m = m[m.month.map(lambda x: pd.Period(x, "M")) > last - PERIODS[period]]
+            anchor = pd.Period(last_act or m.month.max(), "M")
+            mp = m.month.map(lambda x: pd.Period(x, "M"))
+            m = m[(mp > anchor - PERIODS[period]) & (mp <= anchor + 3)]
         fig = go.Figure()
+        fig.add_bar(x=m.month, y=m.planned_amount, name="Plan (월 계획)", marker_color="#C9D6EA",
+                    hovertemplate="%{x}<br>계획 ₩%{y:,.0f}M<extra></extra>")
         fig.add_bar(x=m.month, y=m.amount, name="Actual (월 집행)", marker_color=C.NAVY,
                     hovertemplate="%{x}<br>₩%{y:,.0f}M<extra></extra>")
-        fig.add_scatter(x=m.month, y=m.cum, name="Cumulative (누적)", yaxis="y2", mode="lines+markers",
+        fig.add_scatter(x=m.month, y=m.cum, name="Cumulative Actual", yaxis="y2", mode="lines+markers",
                         line=dict(color="#5B8DEF", width=2.2), marker=dict(size=6),
                         hovertemplate="%{x}<br>누적 ₩%{y:,.0f}M<extra></extra>")
-        fig.update_layout(yaxis=dict(title="₩ Million / month"), yaxis2=dict(overlaying="y", side="right", showgrid=False, title="Cumulative"),
-                          legend=dict(orientation="h", y=1.12, x=0))
+        if len(pl):
+            fig.add_scatter(x=m.month, y=m.cum_plan, name="Cumulative Plan", yaxis="y2", mode="lines",
+                            line=dict(color="#98A2B3", width=1.8, dash="dot"), hovertemplate="%{x}<br>누적 계획 ₩%{y:,.0f}M<extra></extra>")
+        fig.update_layout(barmode="group", yaxis=dict(title="₩ Million / month"),
+                          yaxis2=dict(overlaying="y", side="right", showgrid=False, title="Cumulative"),
+                          legend=dict(orientation="h", y=1.14, x=0))
         st.plotly_chart(style(fig, 300, ""), use_container_width=True, config={"displayModeBar": False})
-        st.markdown(f'<div class="note">기간 합계 {krw(m.amount.sum())} · 계획(Plan) 데이터는 Phase 4 공정·기성 관리에서 연결 예정</div>', unsafe_allow_html=True)
+        inper = m[m.month <= last_act] if last_act else m.iloc[0:0]
+        st.markdown(f'<div class="note">표시 기간 실적 {krw(inper.amount.sum())} · 계획 {krw(inper.planned_amount.sum())} (최종 실적월 {last_act or "—"}까지)'
+                    f' · 계획은 Project Management 월별 집행 계획 기준, 누적은 전체 기간 기준</div>', unsafe_allow_html=True)
 
 with a2, st.container(key="card_portfolio"):
     card_header("Global Facility Portfolio", f"{len(sites)} sites · {sites.country.nunique()} countries")
@@ -211,13 +223,23 @@ with c2, st.container(key="card_risk"):
                             for r in rk.sort_values("score", ascending=False).head(5).itertuples()), unsafe_allow_html=True)
 
 with c3, st.container(key="card_pending"):
-    card_header("Pending Decisions", "검토중 · 투자심의 대기")
-    pend = P[P.review_status.isin(["검토중", "투자심의 대기"])].sort_values("capex_total", ascending=False)
-    if pend.empty:
-        st.markdown('<div class="empty">의사결정 대기 항목 없음</div>', unsafe_allow_html=True)
-    st.markdown("".join(f'<div class="list-row"><div style="min-width:0"><div class="m">{r.name}</div><div class="d">{r.site_name} · {r.review_status}</div></div>'
-                        f'<div class="r">{krw(r.capex_total) if r.capex_total > 0 else "CAPEX 미산정"}<br><span class="d">{"승인예산 " + krw(r.approved_budget) if pd.notna(r.approved_budget) else "미승인"}</span></div></div>'
-                        for r in pend.itertuples()), unsafe_allow_html=True)
+    h1, h2 = st.columns([2.4, 1.3], vertical_alignment="center")
+    with h1:
+        card_header("Pending Decisions", "의사결정 대기 안건 · 기한순")
+    h2.page_link("pages/05_project_management.py", label="View all →")
+    dq = D["decisions"]
+    dq = dq[dq.status == "대기"].sort_values("due_date", na_position="last")
+    today_s = pd.Timestamp.today().strftime("%Y-%m-%d")
+    OVERDUE = '<span class="pill late">기한 경과</span> '
+
+    rows = "".join(f'<div class="list-row"><div style="min-width:0"><div class="m">{r.title}</div><div class="d">{r.project_name} · {r.category or "—"}</div></div>'
+                   f'<div class="r">{OVERDUE if isinstance(r.due_date, str) and r.due_date < today_s else ""}'
+                   f'<span class="d">{r.due_date or "기한 미정"}</span></div></div>' for r in dq.head(5).itertuples())
+    pend = P[P.review_status.isin(["검토중", "투자심의 대기"])]
+    pend = pend[~pend.id.isin(dq.project_id)].sort_values("capex_total", ascending=False)
+    rows += "".join(f'<div class="list-row"><div style="min-width:0"><div class="m">{r.name}</div><div class="d">{r.site_name} · {r.review_status}</div></div>'
+                    f'<div class="r">{krw(r.capex_total) if r.capex_total > 0 else "CAPEX 미산정"}</div></div>' for r in pend.itertuples())
+    st.markdown(rows or '<div class="empty">의사결정 대기 항목 없음</div>', unsafe_allow_html=True)
 
 with c4, st.container(key="card_recent"):
     card_header("Recent Updates", "최근 등록·수정")

@@ -684,3 +684,247 @@ def delete_lcc_alternative(alt_id: int, path=None):
 
 def list_lcc_alternatives(study_id: int, path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM lcc_alternatives WHERE study_id=? ORDER BY label", (study_id,), path)
+
+
+# =========================================================== Phase 4: Project Management
+PROCUREMENT_METHODS = ["일반경쟁", "제한경쟁", "지명경쟁", "수의계약", "기타"]
+CONTRACT_STATUSES = ["발주 준비", "입찰 진행", "계약 체결", "이행중", "준공·정산", "해지"]
+CO_REASONS = ["설계변경", "발주자 요청", "현장 여건", "법규·인허가", "물가변동", "기타"]
+CO_STATUSES = ["요청", "검토중", "승인", "반려"]
+DECISION_CATEGORIES = ["투자 승인", "설계변경", "계약", "일정", "예산", "기타"]
+DECISION_STATUSES = ["대기", "승인", "조건부 승인", "반려", "보류"]
+RISK_STATUSES = ["Open", "Monitoring", "Closed"]
+
+
+def _date(v, label):
+    if v in (None, "") or (isinstance(v, float) and v != v):
+        return None
+    s = str(v)[:10]
+    try:
+        from datetime import date as _d
+        _d.fromisoformat(s)
+    except ValueError:
+        raise ValidationError(f"'{label}' 날짜 형식이 올바르지 않습니다 (YYYY-MM-DD).")
+    return s
+
+
+def _month(v, label="월"):
+    s = _req(v, label)
+    import re
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(s)):
+        raise ValidationError(f"'{label}' 은(는) YYYY-MM 형식이어야 합니다.")
+    return str(s)
+
+
+def _choice(v, options, label):
+    if v not in options:
+        raise ValidationError(f"'{label}' 값이 올바르지 않습니다: {v}")
+    return v
+
+
+# ---- contracts
+def upsert_contract(data: dict, contract_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("project_id"):
+        raise ValidationError("'투자사업' 을 선택해야 합니다.")
+    d["title"] = _req(d.get("title"), "계약명")
+    for f, lab in [("estimated_price", "예정가격"), ("contract_amount", "계약금액")]:
+        d[f] = _nonneg(d.get(f), lab)
+    bc = d.get("bidder_count")
+    d["bidder_count"] = None if bc in (None, "") else int(bc)
+    if d["bidder_count"] is not None and d["bidder_count"] < 0:
+        raise ValidationError("'입찰 참여사 수' 는 음수일 수 없습니다.")
+    d["status"] = _choice(d.get("status") or "발주 준비", CONTRACT_STATUSES, "계약 상태")
+    if d.get("procurement_method"):
+        _choice(d["procurement_method"], PROCUREMENT_METHODS, "발주 방식")
+    for f, lab in [("award_date", "계약일"), ("start_date", "착수일"), ("end_date", "완료일")]:
+        d[f] = _date(d.get(f), lab)
+    if d["start_date"] and d["end_date"] and d["end_date"] < d["start_date"]:
+        raise ValidationError("계약 완료일이 착수일보다 빠를 수 없습니다.")
+    if d["status"] in ("계약 체결", "이행중", "준공·정산") and d["contract_amount"] is None:
+        raise ValidationError("계약 체결 이후 상태에서는 '계약금액' 이 필요합니다.")
+    keys = ["project_id", "title", "package", "contractor", "procurement_method", "bidder_count", "estimated_price",
+            "contract_amount", "award_date", "start_date", "end_date", "status", "notes"]
+    return _insert_or_update("contracts", {k: d.get(k) for k in keys}, contract_id, path)
+
+
+def delete_contract(contract_id: int, path=None):
+    execute("DELETE FROM contracts WHERE id=?", (contract_id,), path)
+
+
+def list_contracts(project_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT c.*, p.name AS project_name FROM contracts c JOIN projects p ON p.id=c.project_id"
+    params = []
+    if project_id:
+        sql += " WHERE c.project_id=?"
+        params.append(project_id)
+    return query_df(sql + " ORDER BY c.project_id, c.id", params, path)
+
+
+# ---- change orders
+def upsert_change_order(data: dict, co_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("project_id"):
+        raise ValidationError("'투자사업' 을 선택해야 합니다.")
+    d["title"] = _req(d.get("title"), "변경 건명")
+    d["reason"] = _choice(d.get("reason"), CO_REASONS, "변경 사유")
+    a = d.get("amount")
+    if a in (None, "") or (isinstance(a, float) and a != a):
+        raise ValidationError("'증감액' 은(는) 필수 입력입니다 (감액은 음수, 금액 영향 없으면 0).")
+    d["amount"] = float(a)
+    d["schedule_days"] = int(d.get("schedule_days") or 0)
+    d["status"] = _choice(d.get("status") or "요청", CO_STATUSES, "변경 상태")
+    d["requested_date"] = _date(d.get("requested_date"), "요청일")
+    d["decided_date"] = _date(d.get("decided_date"), "결정일")
+    if d["status"] in ("승인", "반려"):
+        if not d["decided_date"]:
+            raise ValidationError("승인·반려 시 '결정일' 을 입력해야 합니다.")
+        if not (d.get("rationale") or "").strip():
+            raise ValidationError("승인·반려 시 '결정 근거' 를 입력해야 합니다.")
+    keys = ["project_id", "contract_id", "title", "reason", "amount", "schedule_days", "status",
+            "requested_date", "decided_date", "rationale"]
+    return _insert_or_update("change_orders", {k: d.get(k) for k in keys}, co_id, path)
+
+
+def delete_change_order(co_id: int, path=None):
+    execute("DELETE FROM change_orders WHERE id=?", (co_id,), path)
+
+
+def list_change_orders(project_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT o.*, p.name AS project_name, c.title AS contract_title FROM change_orders o
+             JOIN projects p ON p.id=o.project_id LEFT JOIN contracts c ON c.id=o.contract_id"""
+    params = []
+    if project_id:
+        sql += " WHERE o.project_id=?"
+        params.append(project_id)
+    return query_df(sql + " ORDER BY o.project_id, o.id", params, path)
+
+
+# ---- milestones
+def upsert_milestone(data: dict, ms_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("project_id"):
+        raise ValidationError("'투자사업' 을 선택해야 합니다.")
+    d["name"] = _req(d.get("name"), "마일스톤명")
+    d["planned_date"] = _date(_req(d.get("planned_date"), "계획일"), "계획일")
+    d["forecast_date"] = _date(d.get("forecast_date"), "예상일")
+    d["actual_date"] = _date(d.get("actual_date"), "실적일")
+    keys = ["project_id", "name", "gate", "planned_date", "forecast_date", "actual_date", "notes"]
+    return _insert_or_update("milestones", {k: d.get(k) for k in keys}, ms_id, path)
+
+
+def delete_milestone(ms_id: int, path=None):
+    execute("DELETE FROM milestones WHERE id=?", (ms_id,), path)
+
+
+def list_milestones(project_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT m.*, p.name AS project_name FROM milestones m JOIN projects p ON p.id=m.project_id"
+    params = []
+    if project_id:
+        sql += " WHERE m.project_id=?"
+        params.append(project_id)
+    return query_df(sql + " ORDER BY m.project_id, m.planned_date", params, path)
+
+
+# ---- monthly plan / actual (집행 계획·실적)
+def set_monthly_plan(project_id: int, month, amount, path=None) -> None:
+    m, a = _month(month, "계획 월"), _nonneg(amount, "계획 금액")
+    if a is None:
+        raise ValidationError("'계획 금액' 은(는) 필수 입력입니다.")
+    execute("""INSERT INTO monthly_plans(project_id, month, planned_amount) VALUES (?,?,?)
+               ON CONFLICT(project_id, month) DO UPDATE SET planned_amount=excluded.planned_amount""",
+            (project_id, m, a), path)
+
+
+def delete_monthly_plan(project_id: int, month, path=None):
+    execute("DELETE FROM monthly_plans WHERE project_id=? AND month=?", (project_id, month), path)
+
+
+def list_monthly_plans(project_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT mp.*, p.name AS project_name FROM monthly_plans mp JOIN projects p ON p.id=mp.project_id"
+    params = []
+    if project_id:
+        sql += " WHERE mp.project_id=?"
+        params.append(project_id)
+    return query_df(sql + " ORDER BY mp.month", params, path)
+
+
+def set_monthly_actual(project_id: int, month, amount, path=None) -> None:
+    m, a = _month(month, "집행 월"), _nonneg(amount, "집행 금액")
+    if a is None:
+        raise ValidationError("'집행 금액' 은(는) 필수 입력입니다.")
+    execute("""INSERT INTO monthly_expenditures(project_id, month, amount) VALUES (?,?,?)
+               ON CONFLICT(project_id, month) DO UPDATE SET amount=excluded.amount""", (project_id, m, a), path)
+
+
+def delete_monthly_actual(project_id: int, month, path=None):
+    execute("DELETE FROM monthly_expenditures WHERE project_id=? AND month=?", (project_id, month), path)
+
+
+# ---- risks (CRUD; table from Phase 1)
+def upsert_risk(data: dict, risk_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("project_id"):
+        raise ValidationError("'투자사업' 을 선택해야 합니다.")
+    d["category"] = _req(d.get("category"), "리스크 분류")
+    d["title"] = _req(d.get("title"), "리스크 내용")
+    d["likelihood"] = _int15(d.get("likelihood"), "발생 가능성")
+    d["impact"] = _int15(d.get("impact"), "영향도")
+    d["status"] = _choice(d.get("status") or "Open", RISK_STATUSES, "리스크 상태")
+    keys = ["project_id", "category", "title", "likelihood", "impact", "mitigation", "owner", "status"]
+    return _insert_or_update("risks", {k: d.get(k) for k in keys}, risk_id, path)
+
+
+def delete_risk(risk_id: int, path=None):
+    execute("DELETE FROM risks WHERE id=?", (risk_id,), path)
+
+
+# ---- decisions
+def upsert_decision(data: dict, decision_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("project_id"):
+        raise ValidationError("'투자사업' 을 선택해야 합니다.")
+    d["title"] = _req(d.get("title"), "의사결정 안건")
+    d["status"] = _choice(d.get("status") or "대기", DECISION_STATUSES, "의사결정 상태")
+    if d.get("category"):
+        _choice(d["category"], DECISION_CATEGORIES, "안건 분류")
+    d["due_date"] = _date(d.get("due_date"), "결정 기한")
+    d["decided_date"] = _date(d.get("decided_date"), "결정일")
+    if d["status"] not in ("대기", "보류") and (not d["decided_date"] or not (d.get("decision") or "").strip()):
+        raise ValidationError("결정 완료 시 '결정일' 과 '결정 내용' 을 입력해야 합니다.")
+    keys = ["project_id", "title", "category", "requested_by", "due_date", "status", "decided_date", "decision"]
+    return _insert_or_update("decisions", {k: d.get(k) for k in keys}, decision_id, path)
+
+
+def delete_decision(decision_id: int, path=None):
+    execute("DELETE FROM decisions WHERE id=?", (decision_id,), path)
+
+
+def list_decisions(project_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT d.*, p.name AS project_name, s.name AS site_name, p.is_demo FROM decisions d
+             JOIN projects p ON p.id=d.project_id JOIN sites s ON s.id=p.site_id"""
+    params = []
+    if project_id:
+        sql += " WHERE d.project_id=?"
+        params.append(project_id)
+    return query_df(sql + " ORDER BY (d.status='대기') DESC, d.due_date", params, path)
+
+
+def sync_project_controls(project_id: int, contract_amount=None, change_amount=None, path=None) -> None:
+    """Explicit, user-triggered update of project-level control fields from detail registers."""
+    sets, params = [], []
+    if contract_amount is not None:
+        sets.append("contract_amount=?")
+        params.append(_nonneg(contract_amount, "계약금액"))
+    if change_amount is not None:
+        sets.append("change_amount=?")
+        params.append(float(change_amount))
+    if sets:
+        execute(f"UPDATE projects SET {','.join(sets)}, updated_at=CURRENT_TIMESTAMP WHERE id=?", [*params, project_id], path)
+
+
+def update_project_progress(project_id: int, planned_progress, actual_progress, expected_additional=None, path=None) -> None:
+    pp, ap = _pct(planned_progress, "계획 공정률"), _pct(actual_progress, "실적 공정률")
+    ea = _nonneg(expected_additional, "예상 추가비용")
+    execute("""UPDATE projects SET planned_progress=?, actual_progress=?, expected_additional=?,
+               updated_at=CURRENT_TIMESTAMP WHERE id=?""", (pp, ap, ea, project_id), path)

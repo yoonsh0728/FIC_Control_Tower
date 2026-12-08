@@ -92,3 +92,89 @@ def export_feasibility(an: dict, sensitivity: pd.DataFrame | None = None, out_di
                                                  "하향", "기준", "상향", "범위"},
                          pct_cols={"ROI(%)", "단순 회수(년)", "할인 회수(년)"}, widths={"투자 타당성 검토서 (LCC 기반)": 120})
     return path
+
+
+# ------------------------------------------------------------------ Phase 4: monthly report
+def monthly_text(b: dict) -> list[str]:
+    """Rule-based monthly status narrative for one project (only computed / entered values)."""
+    p, e, c = b["project"], b["evm"], b["change_summary"]
+    L = [f"{p['name']} ({p['site_name']}) — 상태 {p['review_status']}"]
+    if pd.notna(p.get("approved_budget")):
+        L.append(f"승인예산 {p['approved_budget']:,.0f}, 예상 준공금액 "
+                 + ("미산정(계약 전)" if pd.isna(p.get("forecast_final_cost")) else
+                    f"{p['forecast_final_cost']:,.0f} (편차 {p['budget_variance']:+,.0f}, {p['budget_variance_pct']:+.1f}%)"))
+    if e:
+        L.append(f"EVM 기준월 {e.as_of}: PV {e.pv:,.0f} · EV {e.ev:,.0f} · AC {e.ac:,.0f} · "
+                 f"CPI {'—' if e.cpi is None else f'{e.cpi:.2f}'} · SPI {'—' if e.spi is None else f'{e.spi:.2f}'}")
+        if e.spi is not None and e.spi < 0.9:
+            L.append("일정: SPI 0.90 미만 — 공정 만회 대책 필요")
+        if e.cpi is not None and e.cpi < 0.95:
+            L.append("비용: CPI 0.95 미만 — 원가 초과 추세")
+    else:
+        L.append(f"EVM 산정 불가: {b['evm_error']}")
+    if c["count"]:
+        L.append(f"설계변경: 승인 {c['approved']:+,.0f} ({c['approved_days']:+d}일), 미결 {c['pending_count']}건 {c['pending']:+,.0f}")
+    ms = b["milestones"]
+    if len(ms):
+        late = ms[ms.status.isin(["지연 예상", "기한 경과"])]
+        for _, r in late.iterrows():
+            L.append(f"마일스톤 지연: {r['name']} (계획 {r['planned_date']}, {int(r['delay_days'])}일)")
+    rk = b["risks"]
+    if len(rk):
+        crit = rk[(rk.score >= 15) & (rk.status != "Closed")]
+        L.append(f"리스크: Open {int((rk.status != 'Closed').sum())}건, Critical {len(crit)}건")
+    dec = b["decisions"]
+    if len(dec):
+        pend = dec[dec.status == "대기"]
+        for _, r in pend.iterrows():
+            L.append(f"의사결정 요청: {r['title']} (기한 {r['due_date'] or '미정'})")
+    for _, _, msg in b["checks"]:
+        L.append(f"데이터 정합성 확인 필요: {msg}")
+    return L
+
+
+def export_monthly_report(bundles: list[dict], month: str, out_dir: Path | None = None) -> Path:
+    out_dir = Path(out_dir or config.REPORT_DIR)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"monthly_report_{month}_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
+    summ, evm_rows, ms, co, rk, dc, txt = [], [], [], [], [], [], []
+    for b in bundles:
+        p, e = b["project"], b["evm"]
+        tag = "DEMO" if p["is_demo"] else "USER"
+        summ.append({"구분": tag, "투자사업": p["name"], "사업장": p["site_name"], "상태": p["review_status"],
+                     "승인예산": p["approved_budget"], "계약금액": p["contract_amount"], "계약변경": p["change_amount"],
+                     "예상추가": p["expected_additional"], "예상준공": p["forecast_final_cost"], "예산편차": p["budget_variance"],
+                     "예산편차(%)": p["budget_variance_pct"], "집행액": p["actual_expenditure"],
+                     "계획공정(%)": p["planned_progress"], "실적공정(%)": p["actual_progress"],
+                     "미결변경": b["change_summary"]["pending"], "잠재준공": b["exposure"]})
+        if e:
+            evm_rows.append({"투자사업": p["name"], "기준월": e.as_of, "BAC": e.bac, "PV": e.pv, "EV": e.ev, "AC": e.ac, "CV": e.cv,
+                             "SV": e.sv, "CPI": e.cpi, "SPI": e.spi, "EAC(CPI)": e.eac, "VAC": e.vac, "TCPI": e.tcpi,
+                             "비고": " / ".join(e.notes)})
+        for d, rows, cols in [(b["milestones"], ms, ["name", "gate", "planned_date", "forecast_date", "actual_date", "status", "delay_days"]),
+                              (b["changes"], co, ["title", "reason", "amount", "schedule_days", "status", "requested_date", "decided_date", "rationale"]),
+                              (b["risks"], rk, ["category", "title", "likelihood", "impact", "score", "level", "owner", "status", "mitigation"]),
+                              (b["decisions"], dc, ["title", "category", "requested_by", "due_date", "status", "decided_date", "decision"])]:
+            if len(d):
+                rows.append(d[[c for c in cols if c in d.columns]].assign(투자사업=p["name"]))
+        txt += monthly_text(b) + [""]
+    with pd.ExcelWriter(path, engine="openpyxl") as xw:
+        pd.DataFrame({"항목": ["보고서", "기준월", "작성", "단위", "산식", "주의"],
+                      "내용": [f"{config.APP_TITLE} 월간 프로젝트 보고서", month, f"{datetime.now():%Y-%m-%d %H:%M}", config.MONEY_LABEL,
+                             "예상준공=계약+변경+예상추가 · EV=실적공정률×BAC · CPI=EV/AC · SPI=EV/PV · EAC=BAC/CPI · 잠재준공=예상준공+미결변경",
+                             config.DISCLAIMER]}).to_excel(xw, sheet_name="Cover", index=False)
+        pd.DataFrame({"월간 요약": txt}).to_excel(xw, sheet_name="Narrative", index=False)
+        pd.DataFrame(summ).to_excel(xw, sheet_name="Cost", index=False)
+        pd.DataFrame(evm_rows).to_excel(xw, sheet_name="EVM", index=False)
+        for name, rows in [("Milestones", ms), ("Changes", co), ("Risks", rk), ("Decisions", dc)]:
+            (pd.concat(rows) if rows else pd.DataFrame({"내용": ["데이터 없음"]})).to_excel(xw, sheet_name=name, index=False)
+        money = {"승인예산", "계약금액", "계약변경", "예상추가", "예상준공", "예산편차", "집행액", "미결변경", "잠재준공",
+                 "BAC", "PV", "EV", "AC", "CV", "SV", "EAC(CPI)", "VAC", "amount"}
+        for ws in xw.book.worksheets:
+            _style_sheet(ws, money_cols=money, pct_cols={"예산편차(%)", "계획공정(%)", "실적공정(%)"},
+                         widths={"월간 요약": 110, "내용": 90, "투자사업": 30})
+            if ws.title == "EVM":
+                for row in ws.iter_rows(min_row=2):
+                    for cell in row[8:10] + row[12:13]:
+                        cell.number_format = "0.00"
+    return path

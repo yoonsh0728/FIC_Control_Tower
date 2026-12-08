@@ -256,3 +256,68 @@ CREATE TABLE IF NOT EXISTS lcc_alternatives (
     s_operational_risk INTEGER CHECK (s_operational_risk BETWEEN 1 AND 5),    -- 5 = 운영 리스크 낮음
     UNIQUE (study_id, label)
 );
+
+-- ============================ Phase 4: Project Management (owner level) ============================
+CREATE TABLE IF NOT EXISTS contracts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    package TEXT,                                  -- 발주 패키지 (설계, 시공, 설비구매, 감리 ...)
+    contractor TEXT,
+    procurement_method TEXT,                       -- 일반경쟁 / 제한경쟁 / 지명경쟁 / 수의계약
+    bidder_count INTEGER CHECK (bidder_count IS NULL OR bidder_count >= 0),
+    estimated_price REAL CHECK (estimated_price IS NULL OR estimated_price >= 0),   -- 발주자 예정가격
+    contract_amount REAL CHECK (contract_amount IS NULL OR contract_amount >= 0),
+    award_date TEXT, start_date TEXT, end_date TEXT,
+    status TEXT NOT NULL DEFAULT '발주 준비',
+    notes TEXT,
+    UNIQUE (project_id, title)
+);
+
+CREATE TABLE IF NOT EXISTS change_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    contract_id INTEGER REFERENCES contracts(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    reason TEXT NOT NULL,                          -- 설계변경 / 발주자 요청 / 현장 여건 / 법규·인허가 / 물가변동 / 기타
+    amount REAL NOT NULL,                          -- 증감액 (감액은 음수)
+    schedule_days INTEGER NOT NULL DEFAULT 0,      -- 공기 영향 (일)
+    status TEXT NOT NULL DEFAULT '요청',            -- 요청 / 검토중 / 승인 / 반려
+    requested_date TEXT, decided_date TEXT,
+    rationale TEXT
+);
+
+CREATE TABLE IF NOT EXISTS milestones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    gate TEXT,                                     -- Stage gate 구분
+    planned_date TEXT NOT NULL,
+    forecast_date TEXT,
+    actual_date TEXT,
+    notes TEXT,
+    UNIQUE (project_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS monthly_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    month TEXT NOT NULL,                           -- YYYY-MM
+    planned_amount REAL NOT NULL CHECK (planned_amount >= 0),
+    UNIQUE (project_id, month)
+);
+
+CREATE TABLE IF NOT EXISTS decisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    category TEXT,                                 -- 투자 승인 / 설계변경 / 계약 / 일정 / 기타
+    requested_by TEXT,
+    due_date TEXT,
+    status TEXT NOT NULL DEFAULT '대기',            -- 대기 / 승인 / 조건부 승인 / 반려 / 보류
+    decided_date TEXT,
+    decision TEXT
+);
+
+CREATE INDEX IF NOT EXISTS ix_co_project ON change_orders(project_id);
+CREATE INDEX IF NOT EXISTS ix_ms_project ON milestones(project_id);

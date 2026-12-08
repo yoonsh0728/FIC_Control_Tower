@@ -108,3 +108,24 @@ def test_feasibility_report_export(app, tmp_path):
     wb = openpyxl.load_workbook(p)
     assert {"Summary", "Assumptions", "Inputs", "Results", "Sensitivity"} <= set(wb.sheetnames)
     assert any(n.startswith("CF_") for n in wb.sheetnames)
+
+
+def test_project_management_screen(app):
+    at = run("pages/05_project_management.py")
+    html = " ".join(m.body for m in at.markdown)
+    assert "Portfolio CPI" in html and "Pending Decisions" in html
+    assert len(at.tabs) >= 8
+    # add a risk through the form on the selected project
+    f = next(x for x in at.text_input if x.label == "리스크 내용 *")
+    f.input("UI 테스트 리스크")
+    btn = [b for b in at.button if b.label == "저장"]
+    rk_save = next(b for b in btn if "rk_form" in str(b.form_id))
+    rk_save.click().run()
+    assert not at.exception
+    assert "UI 테스트 리스크" in db.list_risks().title.tolist()
+
+
+def test_pm_monthly_report_button(app):
+    at = run("pages/05_project_management.py")
+    next(b for b in at.button if b.label == "Excel 월간 보고서 생성").click().run()
+    assert not at.exception

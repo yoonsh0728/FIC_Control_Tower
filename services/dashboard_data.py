@@ -66,7 +66,11 @@ def load(country: str = "All", site_id: int | None = None) -> dict:
     capex = capex[capex.project_id.isin(ids)]
     energy = db.list_energy_costs()
     energy = energy[energy.site_id.isin(sites.id)]
-    return dict(sites=sites, projects=ctl, risks=risks, spend=spend, capex=capex, energy=energy)
+    plans = db.list_monthly_plans()
+    plans = plans[plans.project_id.isin(ids)]
+    decisions = db.list_decisions()
+    decisions = decisions[decisions.project_id.isin(ids)]
+    return dict(sites=sites, projects=ctl, risks=risks, spend=spend, capex=capex, energy=energy, plans=plans, decisions=decisions)
 
 
 def recent_updates(limit: int = 8) -> pd.DataFrame:

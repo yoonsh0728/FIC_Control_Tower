@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import sys
 
+import pandas as pd
+
 from database import db
 
 SITES = [
@@ -174,6 +176,82 @@ def seed_phase3(path=None) -> bool:
     return True
 
 
+def seed_phase4(path=None) -> bool:
+    """Project Management demo data (contracts, change orders, milestones, plans, decisions). Idempotent."""
+    projs = db.list_projects(path)
+    projs = projs[projs.is_demo == 1].set_index("name")
+    if "Chiller Plant Replacement" not in projs.index:
+        return False
+    ids = {n: int(projs.loc[n, "id"]) for n in projs.index}
+    with db.get_conn(path) as conn:
+        q = ",".join("?" * len(ids))
+        if conn.execute(f"SELECT 1 FROM milestones WHERE project_id IN ({q})", list(ids.values())).fetchone():
+            return False
+    ch, cell, boil, it = (ids["Chiller Plant Replacement"], ids["Phase 2 Cell Line Expansion"],
+                          ids["Boiler Efficiency Upgrade"], ids["IT Load 10MW Expansion"])
+    # monthly plans (계획 집행 곡선, 합계 = 승인예산)
+    chp = [200, 250, 350, 500, 700, 1000, 1200, 1300, 1200, 1100, 1000, 700]
+    months = pd.period_range("2026-03", periods=12, freq="M").astype(str)
+    for m, v in zip(months, chp):
+        db.set_monthly_plan(ch, m, v, path)
+    import math
+    n = 30
+    w = [math.sin(math.pi * (i + 0.5) / n) ** 1.5 for i in range(n)]
+    vals = [round(420000 * x / sum(w)) for x in w]
+    vals[-1] += 420000 - sum(vals)
+    for m, v in zip(pd.period_range("2026-01", periods=n, freq="M").astype(str), vals):
+        db.set_monthly_plan(cell, m, v, path)
+    for m, v in zip(pd.period_range("2026-05", periods=7, freq="M").astype(str), [100, 150, 200, 250, 250, 200, 150]):
+        db.set_monthly_plan(boil, m, v, path)
+    # contracts
+    C = [(ch, "냉동기 구매·설치 공사", "기계", "DEMO 기계설비(주)", "일반경쟁", 4, 8300, 7800, "2026-04-20", "2026-05-01", "2027-02-28", "이행중"),
+         (ch, "자동제어·전기 공사", "전기·제어", "DEMO 전기제어(주)", "제한경쟁", 3, 850, 800, "2026-05-10", "2026-06-01", "2027-02-28", "이행중"),
+         (cell, "Phase 2 기본·실시설계", "설계", "DEMO 엔지니어링", "수의계약", 1, 12500, 12000, "2025-10-01", "2025-10-15", "2026-09-30", "준공·정산"),
+         (cell, "Phase 2 EPC 일괄 공사", "시공", "DEMO 건설 JV", "일반경쟁", 5, 402000, 383000, "2026-01-05", "2026-01-15", "2028-06-30", "이행중"),
+         (cell, "건설사업관리(CM)", "감리·CM", "DEMO CM", "제한경쟁", 3, None, None, None, None, None, "입찰 진행"),
+         (boil, "콘덴싱 보일러 교체 공사", "기계", "DEMO 에너지설비", "일반경쟁", 6, 1260, 1180, "2026-05-02", "2026-05-10", "2026-11-20", "준공·정산")]
+    cid = {}
+    for (pid, t, pk, ct, pm, bc, est, amt, aw, s, e, stt) in C:
+        cid[t] = db.upsert_contract(dict(project_id=pid, title=t, package=pk, contractor=ct, procurement_method=pm, bidder_count=bc,
+                                         estimated_price=est, contract_amount=amt, award_date=aw, start_date=s, end_date=e,
+                                         status=stt, notes="DEMO"), path=path)
+    CO = [(ch, "냉동기 구매·설치 공사", "냉각탑 용량 증설 (부하 재산정 반영)", "설계변경", 250, 10, "승인", "2026-07-02", "2026-07-20", "설계 검토 요청사항 2) 반영, 공급 안정성 확보"),
+          (ch, "냉동기 구매·설치 공사", "공사 중 임시 냉동기 렌탈", "발주자 요청", 100, 0, "승인", "2026-08-05", "2026-08-12", "생산 중단 리스크 대응 (Critical 리스크 완화)"),
+          (ch, "냉동기 구매·설치 공사", "냉수 배관 경로 변경", "현장 여건", 180, 14, "검토중", "2026-11-18", None, None),
+          (cell, "Phase 2 EPC 일괄 공사", "원자재 물가변동 조정", "물가변동", 9000, 0, "승인", "2026-06-10", "2026-07-15", "계약 물가변동 조항 적용, 지수 조정률 검증"),
+          (cell, "Phase 2 EPC 일괄 공사", "드라이룸 이슬점 사양 상향", "발주자 요청", 3000, 20, "승인", "2026-08-01", "2026-09-05", "제품 사양 변경에 따른 필수 반영"),
+          (cell, "Phase 2 EPC 일괄 공사", "소방 법규 강화 대응", "법규·인허가", 4500, 30, "요청", "2026-11-25", None, None),
+          (boil, "콘덴싱 보일러 교체 공사", "연도 설계 최적화 감액", "설계변경", -30, 0, "승인", "2026-07-01", "2026-07-08", "VE 제안 수용")]
+    for (pid, ct, t, rs, a, dd, stt, rq, dc, ra) in CO:
+        db.upsert_change_order(dict(project_id=pid, contract_id=cid[ct], title=t, reason=rs, amount=a, schedule_days=dd, status=stt,
+                                    requested_date=rq, decided_date=dc, rationale=ra), path=path)
+    MS = [(ch, "투자 승인 (Gate 3)", "Gate 3 · 투자 승인", "2026-02-15", None, "2026-02-12"),
+          (ch, "시공 계약 체결", "Gate 4 · 실행", "2026-04-15", None, "2026-04-20"),
+          (ch, "냉동기 1호기 반입", "Gate 4 · 실행", "2026-09-30", None, "2026-10-21"),
+          (ch, "1호기 시운전 완료", "Gate 4 · 실행", "2026-11-30", "2026-12-20", None),
+          (ch, "2·3호기 교체 완료", "Gate 4 · 실행", "2027-01-31", "2027-02-20", None),
+          (ch, "준공·운영 인계", "Gate 5 · 준공·인계", "2027-02-28", "2027-03-20", None),
+          (cell, "착공", "Gate 4 · 실행", "2026-01-15", None, "2026-01-15"),
+          (cell, "생산동 골조 완료", "Gate 4 · 실행", "2026-10-31", "2026-12-15", None),
+          (cell, "드라이룸 설치 완료", "Gate 4 · 실행", "2027-06-30", None, None),
+          (cell, "생산설비 반입", "Gate 4 · 실행", "2027-10-31", None, None),
+          (cell, "준공·양산 인계", "Gate 5 · 준공·인계", "2028-06-30", None, None),
+          (boil, "준공·운영 인계", "Gate 5 · 준공·인계", "2026-11-30", None, "2026-11-25"),
+          (it, "투자심의 (Gate 3)", "Gate 3 · 투자 승인", "2026-12-22", None, None)]
+    for (pid, n, g, pl, fc, ac) in MS:
+        db.upsert_milestone(dict(project_id=pid, name=n, gate=g, planned_date=pl, forecast_date=fc, actual_date=ac), path=path)
+    DC = [(ch, "C안 선정 및 투자 승인", "투자 승인", "시설투자팀", "2026-02-15", "승인", "2026-02-12", "C안(고효율+시스템 개선) 승인, 승인예산 9,500"),
+          (ch, "냉수 배관 경로 변경 (+180) 승인 여부", "설계변경", "PMO", "2026-12-15", "대기", None, None),
+          (ch, "3호기 교체 시점 조정 (하절기 회피)", "일정", "공장 유틸리티팀", "2026-12-20", "대기", None, None),
+          (cell, "소방 법규 강화 대응 (+4,500) 승인 여부", "설계변경", "PMO", "2026-12-31", "대기", None, None),
+          (cell, "CM 용역 발주 방식 확정", "계약", "구매팀", "2026-12-12", "대기", None, None),
+          (it, "IT Load 10MW 투자 승인 (투자심의)", "투자 승인", "시설투자팀", "2026-12-22", "대기", None, None)]
+    for (pid, t, c, rb, due, stt, dd, dcs) in DC:
+        db.upsert_decision(dict(project_id=pid, title=t, category=c, requested_by=rb, due_date=due, status=stt,
+                                decided_date=dd, decision=dcs), path=path)
+    return True
+
+
 def seed(path=None, reset: bool = False) -> bool:
     db.init_db(path)
     if reset:
@@ -181,6 +259,7 @@ def seed(path=None, reset: bool = False) -> bool:
     if db.has_demo_data(path):
         seed_phase2(path)
         seed_phase3(path)
+        seed_phase4(path)
         return False
     ind = {r.name: r.id for r in db.list_lookup("industries", path).itertuples()}
     ft = {r.name: r.id for r in db.list_lookup("facility_types", path).itertuples()}
@@ -217,6 +296,7 @@ def seed(path=None, reset: bool = False) -> bool:
                    (sid, 2025, e, g, w), path)
     seed_phase2(path)
     seed_phase3(path)
+    seed_phase4(path)
     return True
 
 
