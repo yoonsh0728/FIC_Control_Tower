@@ -18,13 +18,13 @@ MONEY_UNIT = "백만원"          # KRW million
 MONEY_LABEL = f"{MONEY_UNIT} ({CURRENCY} million)"
 
 # Design tokens (enterprise, restrained palette)
-NAVY = "#0F1B2D"       # ink / sidebar
+NAVY = "#0E2547"       # ink / sidebar
 NAVY_2 = "#17263D"
-ACCENT = "#1D4F91"     # steel blue (primary)
+ACCENT = "#1E4FA3"     # corporate blue (primary)
 INK = "#16202E"
 MUTED = "#5F6B7A"
-RULE = "#D8DDE5"
-LIGHT = "#F3F5F8"
+RULE = "#E1E6EE"
+LIGHT = "#F4F6FA"
 NEGATIVE = "#B42318"
 POSITIVE = "#067647"
 WARNING = "#B54708"
@@ -51,3 +51,21 @@ REVIEW_STATUSES = ["구상", "검토중", "투자심의 대기", "승인", "보�
 SITE_STATUSES = ["운영중", "건설중", "계획", "가동중단", "매각/폐쇄"]
 PRIORITIES = ["P1 - 긴급", "P2 - 높음", "P3 - 보통", "P4 - 낮음"]
 RISK_CATEGORIES = ["예산", "일정", "품질", "안전", "인허가", "운영", "공급 안정성"]
+
+# Phase 2 — 5 core systems get detailed investment review; others are user-defined
+DEFAULT_EQUIPMENT_TYPES = [
+    ("냉동기 및 냉각수 시스템", 1, "RT"), ("공기압축기 및 압축공기 시스템", 1, "Nm³/min"),
+    ("보일러 및 LNG 열원 시스템", 1, "ton/h"), ("급수 및 펌프 시스템", 1, "m³/h"),
+    ("공조 및 항온항습 시스템", 1, "CMH"),
+    ("수변전 설비", 0, "kVA"), ("비상발전기", 0, "kW"), ("UPS", 0, "kVA"), ("소방 설비", 0, "m³/h"),
+    ("배기 및 환경설비", 0, "CMH"),
+]
+
+# Country → region (display grouping only)
+REGION_MAP = {
+    "Korea": "Asia", "Japan": "Asia", "China": "Asia", "Singapore": "Asia", "Vietnam": "Asia", "India": "Asia",
+    "Indonesia": "Asia", "Thailand": "Asia", "Taiwan": "Asia", "Malaysia": "Asia",
+    "USA": "North America", "United States": "North America", "Canada": "North America", "Mexico": "North America",
+    "Poland": "Europe", "Germany": "Europe", "Hungary": "Europe", "Czech Republic": "Europe", "UK": "Europe",
+    "France": "Europe", "Spain": "Europe", "Italy": "Europe", "Netherlands": "Europe",
+}

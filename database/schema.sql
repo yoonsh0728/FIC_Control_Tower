@@ -122,3 +122,95 @@ CREATE TABLE IF NOT EXISTS energy_costs (
 CREATE INDEX IF NOT EXISTS ix_projects_site ON projects(site_id);
 CREATE INDEX IF NOT EXISTS ix_capex_project ON capex_items(project_id);
 CREATE INDEX IF NOT EXISTS ix_alt_project ON investment_alternatives(project_id);
+
+-- ============================ Phase 2: Engineering Review ============================
+CREATE TABLE IF NOT EXISTS utility_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+    project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    utility TEXT NOT NULL,                 -- 전력, 냉동, 압축공기 ...
+    unit TEXT NOT NULL,                    -- review unit; all loads stored in this unit
+    existing_capacity REAL CHECK (existing_capacity IS NULL OR existing_capacity >= 0),
+    existing_load REAL CHECK (existing_load IS NULL OR existing_load >= 0),   -- current peak use
+    diversity_factor REAL NOT NULL DEFAULT 1 CHECK (diversity_factor > 0 AND diversity_factor <= 1),
+    design_margin_pct REAL NOT NULL DEFAULT 0 CHECK (design_margin_pct >= 0 AND design_margin_pct <= 100),
+    reserve_target_pct REAL NOT NULL DEFAULT 10 CHECK (reserve_target_pct >= 0 AND reserve_target_pct <= 100),
+    power_factor REAL CHECK (power_factor IS NULL OR (power_factor > 0 AND power_factor <= 1)),
+    supply_stability INTEGER CHECK (supply_stability IS NULL OR supply_stability BETWEEN 1 AND 5),
+    notes TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (site_id, utility, project_id)
+);
+
+CREATE TABLE IF NOT EXISTS utility_loads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    review_id INTEGER NOT NULL REFERENCES utility_reviews(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    load_group TEXT,                       -- 공정 / 생활 / 난방 / 기타
+    quantity REAL NOT NULL DEFAULT 1 CHECK (quantity >= 0),
+    unit_load REAL NOT NULL CHECK (unit_load >= 0),
+    source TEXT                            -- 근거: 제조사 데이터, 설계사 제출 등
+);
+
+CREATE TABLE IF NOT EXISTS equipment_types (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    is_core INTEGER NOT NULL DEFAULT 0,
+    default_unit TEXT
+);
+
+CREATE TABLE IF NOT EXISTS equipment_systems (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+    type_id INTEGER NOT NULL REFERENCES equipment_types(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
+    current_status TEXT,
+    capacity_unit TEXT NOT NULL,
+    existing_capacity REAL CHECK (existing_capacity IS NULL OR existing_capacity >= 0),
+    required_capacity REAL CHECK (required_capacity IS NULL OR required_capacity >= 0),
+    install_year INTEGER,
+    design_life_years INTEGER CHECK (design_life_years IS NULL OR design_life_years > 0),
+    condition_score INTEGER CHECK (condition_score IS NULL OR condition_score BETWEEN 1 AND 5),
+    capex_estimate REAL CHECK (capex_estimate IS NULL OR capex_estimate >= 0),
+    annual_energy_cost REAL CHECK (annual_energy_cost IS NULL OR annual_energy_cost >= 0),
+    annual_maintenance_cost REAL CHECK (annual_maintenance_cost IS NULL OR annual_maintenance_cost >= 0),
+    replacement_cost REAL CHECK (replacement_cost IS NULL OR replacement_cost >= 0),
+    expected_savings REAL CHECK (expected_savings IS NULL OR expected_savings >= 0),
+    notes TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (site_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS design_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    submitted_by TEXT, reviewer TEXT, review_date TEXT,
+    verdict TEXT CHECK (verdict IS NULL OR verdict IN ('적정','조건부 적정','보완 필요','재검토 필요')),
+    selected_option TEXT,
+    rationale TEXT,
+    requests TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS design_options (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    review_id INTEGER NOT NULL REFERENCES design_reviews(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    description TEXT,
+    design_capacity REAL CHECK (design_capacity IS NULL OR design_capacity >= 0),
+    capacity_unit TEXT,
+    capex REAL NOT NULL CHECK (capex >= 0),
+    annual_energy_cost REAL NOT NULL DEFAULT 0 CHECK (annual_energy_cost >= 0),
+    annual_maintenance_cost REAL NOT NULL DEFAULT 0 CHECK (annual_maintenance_cost >= 0),
+    s_capacity INTEGER NOT NULL CHECK (s_capacity BETWEEN 1 AND 5),
+    s_configuration INTEGER NOT NULL CHECK (s_configuration BETWEEN 1 AND 5),
+    s_efficiency INTEGER NOT NULL CHECK (s_efficiency BETWEEN 1 AND 5),
+    s_maintainability INTEGER NOT NULL CHECK (s_maintainability BETWEEN 1 AND 5),
+    s_supply_stability INTEGER NOT NULL CHECK (s_supply_stability BETWEEN 1 AND 5),
+    s_expandability INTEGER NOT NULL CHECK (s_expandability BETWEEN 1 AND 5),
+    s_operational_risk INTEGER NOT NULL CHECK (s_operational_risk BETWEEN 1 AND 5),   -- 5 = 리스크 낮음
+    UNIQUE (review_id, label)
+);
+CREATE INDEX IF NOT EXISTS ix_util_site ON utility_reviews(site_id);
+CREATE INDEX IF NOT EXISTS ix_equip_site ON equipment_systems(site_id);

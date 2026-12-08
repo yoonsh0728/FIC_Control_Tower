@@ -51,13 +51,29 @@ erDiagram
   investment_alternatives { int id PK; int project_id FK; text label; real initial_capex; real annual_energy_cost; real annual_maintenance_cost; real annual_benefit; int operational_stability }
 ```
 
+## 디자인 시스템 (v0.2)
+- Global Enterprise Dashboard 스타일: 네이비 사이드바 + 라이트 그레이 캔버스 + 화이트 카드 (radius 10px, 1px 테두리)
+- 폰트: Pretendard (앱 내장 `static/fonts`, OFL) · 숫자 tabular · 금액 표기 ₩M/₩B (DB 단위 백만원)
+- 공통 컴포넌트: `components/sidebar.py`(셸·CSS·Global View 필터·헤더), `kpi_cards.py`(아이콘 KPI 카드), `charts.py`(Plotly 스타일),
+  `format.py`(통일 포맷), `icons.py`(SVG 아이콘) · 상태색: 예산 초과/부족 = 빨강, 정상 = 중립
+- 대시보드 표시용 분류(프로젝트 상태·지역)는 `services/dashboard_data.py`에 규칙 명시 — 기존 계산 로직은 변경하지 않음
+- 반응형: KPI 6→3→2열, 모바일에서 사이드바 자동 접힘, 컬럼 자동 스택
+
+## Phase 2 — Engineering Review
+- **유틸리티 수요·용량**: 전력/냉동/압축공기/용수/열원/공조/배기/소방/특수 · 부하 목록(근거 기록) → 연결부하, 동시사용률, 설계 여유율,
+  총수요(기존+신규), 여유/부족, 예비율, 증설 필요량, 전력은 kW→kVA(역률) · 단위 변환·불일치 검증 (1 USRT = 3.51685 kW)
+- **설비 투자 검토**: 5대 핵심 설비 + 사용자 정의 설비 · 용량 부족, 내용연수, 상태 → 교체·증설 판정, 투자비·에너지비·유지관리비·교체비·절감액, 단순 회수기간
+- **설계 대안 검토**: 7개 기술 기준 가중 점수 + 개략 생애비용 PV · 판정(적정/조건부 적정/보완 필요/재검토 필요) · 판단 근거·보완 요청 필수
+- 사업장 상세 화면에 유틸리티 판정·설비 판정 요약 연동
+
 ## 화면 구조
 | 메뉴 | Phase 1 상태 |
 |---|---|
 | 01 Executive Dashboard | KPI 10종, 국가/사업장/진행률/월별집행/예산 vs 예상준공/공종비중/리스크매트릭스/에너지/우선순위/심의대기, 상세 이동 |
 | 02 Facility Portfolio | 사업장 CRUD, 필터, 산업·시설유형 사용자 추가, 사업장 상세(관련 프로젝트·CAPEX·에너지) |
 | 03 Investment Planning | 투자사업 CRUD(사업장 연결), CAPEX 항목 CRUD·자동집계·산출식, 공종 사용자 추가, 투자대안 비교(절대/증분), Excel 내보내기 |
-| 04~06 | Phase 2/4/5 예정 (05는 리스크 조회만) |
+| 04 Engineering Review | 유틸리티 수요·용량, 설비 투자 검토, 설계 대안 검토, 설비 분류 관리 |
+| 05~06 | Phase 4/5 예정 (05는 리스크 조회만) |
 
 ## 핵심 계산 (services/)
 - 총 CAPEX = Σ 공종별 투자비 · 연면적당 투자비 = 총 CAPEX / 연면적 · 예비비율 = 예비비/(총액−예비비)

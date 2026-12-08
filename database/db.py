@@ -48,6 +48,8 @@ def init_db(path: str | Path | None = None) -> None:
                          [(n,) for n in config.DEFAULT_FACILITY_TYPES])
         conn.executemany("INSERT OR IGNORE INTO cost_categories(name, sort_order) VALUES (?, ?)",
                          [(n, (i + 1) * 10) for i, n in enumerate(config.DEFAULT_COST_CATEGORIES)])
+        conn.executemany("INSERT OR IGNORE INTO equipment_types(name, is_core, default_unit) VALUES (?, ?, ?)",
+                         config.DEFAULT_EQUIPMENT_TYPES)
 
 
 def query_df(sql: str, params: Iterable[Any] = (), path=None) -> pd.DataFrame:
@@ -96,14 +98,15 @@ def _nan_to_none(d: dict) -> dict:
 
 
 # ------------------------------------------------------------------ lookups
+LOOKUPS = {"industries", "facility_types", "cost_categories", "equipment_types"}
 def list_lookup(table: str, path=None) -> pd.DataFrame:
-    assert table in {"industries", "facility_types", "cost_categories"}
+    assert table in LOOKUPS
     order = "sort_order, name" if table == "cost_categories" else "name"
     return query_df(f"SELECT * FROM {table} ORDER BY {order}", path=path)
 
 
 def add_lookup(table: str, name: str, path=None) -> int:
-    assert table in {"industries", "facility_types", "cost_categories"}
+    assert table in LOOKUPS
     name = _req(name, "명칭")
     with get_conn(path) as conn:
         if conn.execute(f"SELECT 1 FROM {table} WHERE lower(name)=lower(?)", (name,)).fetchone():
@@ -164,6 +167,10 @@ def update_site(site_id: int, data: dict, path=None) -> None:
 def delete_site(site_id: int, path=None) -> None:
     with get_conn(path) as conn:
         n = conn.execute("SELECT COUNT(*) FROM projects WHERE site_id=?", (site_id,)).fetchone()[0]
+        m = conn.execute("SELECT (SELECT COUNT(*) FROM equipment_systems WHERE site_id=?) + "
+                         "(SELECT COUNT(*) FROM utility_reviews WHERE site_id=?)", (site_id, site_id)).fetchone()[0]
+        if m and not n:
+            raise ValidationError(f"연결된 설비·유틸리티 검토 {m}건이 있어 삭제할 수 없습니다. Engineering Review에서 먼저 정리하세요.")
         if n:
             raise ValidationError(f"연결된 투자 프로젝트 {n}건이 있어 삭제할 수 없습니다. 프로젝트를 먼저 정리하세요.")
         conn.execute("DELETE FROM sites WHERE id=?", (site_id,))
@@ -363,5 +370,227 @@ def has_demo_data(path=None) -> bool:
 
 def delete_demo_data(path=None) -> None:
     with get_conn(path) as conn:
+        for t in ("design_reviews", "utility_reviews", "equipment_systems"):
+            conn.execute(f"DELETE FROM {t} WHERE is_demo=1")
         conn.execute("DELETE FROM projects WHERE is_demo=1")
         conn.execute("DELETE FROM sites WHERE is_demo=1 AND id NOT IN (SELECT site_id FROM projects)")
+
+
+# =========================================================== Phase 2: Engineering
+def _int15(v, label, required=True):
+    if v in (None, ""):
+        if required:
+            raise ValidationError(f"'{label}' 은(는) 필수 입력입니다.")
+        return None
+    v = int(v)
+    if not 1 <= v <= 5:
+        raise ValidationError(f"'{label}' 은(는) 1~5 범위여야 합니다.")
+    return v
+
+
+def _insert_or_update(table, d, row_id, path):
+    try:
+        if row_id:
+            execute(f"UPDATE {table} SET {','.join(f'{k}=?' for k in d)} WHERE id=?", [*d.values(), row_id], path)
+            return row_id
+        return execute(f"INSERT INTO {table}({','.join(d)}) VALUES ({','.join('?' * len(d))})", d.values(), path)
+    except sqlite3.IntegrityError as e:
+        raise ValidationError(f"저장 실패 (중복 또는 무결성 오류): {e}")
+
+
+def upsert_utility_review(data: dict, review_id: int | None = None, path=None) -> int:
+    from services.utility_calculator import UTILITIES, UNIT_TO_DIM
+    d = dict(data)
+    if not d.get("site_id"):
+        raise ValidationError("'사업장' 을 선택해야 합니다.")
+    d["utility"] = _req(d.get("utility"), "유틸리티")
+    d["unit"] = _req(d.get("unit"), "단위")
+    if d["unit"] not in UNIT_TO_DIM:
+        raise ValidationError(f"지원하지 않는 단위입니다: {d['unit']}")
+    if d["utility"] in UTILITIES and d["unit"] not in UTILITIES[d["utility"]][0]:
+        raise ValidationError(f"'{d['utility']}' 에 '{d['unit']}' 단위는 사용할 수 없습니다 (단위 불일치).")
+    d["existing_capacity"] = _nonneg(d.get("existing_capacity"), "기존 공급능력")
+    d["existing_load"] = _nonneg(d.get("existing_load"), "기존 사용량") or 0.0
+    df = d.get("diversity_factor", 1.0)
+    if df in (None, "") or not 0 < float(df) <= 1:
+        raise ValidationError("'동시사용률' 은 0 초과 1 이하여야 합니다.")
+    d["diversity_factor"] = float(df)
+    d["design_margin_pct"] = _pct(d.get("design_margin_pct", 0), "설계 여유율") or 0.0
+    d["reserve_target_pct"] = _pct(d.get("reserve_target_pct", 10), "목표 예비율") or 0.0
+    pf = d.get("power_factor")
+    if pf in (None, "", 0):
+        d["power_factor"] = None
+    else:
+        if UNIT_TO_DIM[d["unit"]] != "power":
+            raise ValidationError("역률은 전력(kW/MW) 검토에만 입력합니다.")
+        if not 0 < float(pf) <= 1:
+            raise ValidationError("'역률' 은 0 초과 1 이하여야 합니다.")
+        d["power_factor"] = float(pf)
+    d["supply_stability"] = _int15(d.get("supply_stability"), "공급 안정성", required=False)
+    d.setdefault("is_demo", 0)
+    keys = ["site_id", "project_id", "utility", "unit", "existing_capacity", "existing_load", "diversity_factor",
+            "design_margin_pct", "reserve_target_pct", "power_factor", "supply_stability", "notes", "is_demo"]
+    d = {k: d.get(k) for k in keys}
+    if review_id:
+        d.pop("is_demo")
+    return _insert_or_update("utility_reviews", d, review_id, path)
+
+
+def delete_utility_review(review_id: int, path=None):
+    execute("DELETE FROM utility_reviews WHERE id=?", (review_id,), path)
+
+
+def list_utility_reviews(site_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT u.*, s.name AS site_name, p.name AS project_name FROM utility_reviews u
+             JOIN sites s ON s.id=u.site_id LEFT JOIN projects p ON p.id=u.project_id"""
+    params = []
+    if site_id:
+        sql += " WHERE u.site_id=?"
+        params.append(site_id)
+    return query_df(sql + " ORDER BY s.name, u.utility", params, path)
+
+
+def add_utility_load(review_id: int, name, quantity, unit_load, group="", source="", path=None) -> int:
+    name = _req(name, "부하명")
+    q = _nonneg(quantity, "수량")
+    u = _nonneg(unit_load, "단위부하")
+    if q is None or u is None:
+        raise ValidationError("'수량'과 '단위부하' 는 필수 입력입니다.")
+    return execute("INSERT INTO utility_loads(review_id,name,load_group,quantity,unit_load,source) VALUES (?,?,?,?,?,?)",
+                   (review_id, name, group, q, u, source), path)
+
+
+def update_utility_load(load_id: int, name, quantity, unit_load, group="", source="", path=None):
+    name = _req(name, "부하명")
+    q, u = _nonneg(quantity, "수량"), _nonneg(unit_load, "단위부하")
+    if q is None or u is None:
+        raise ValidationError("'수량'과 '단위부하' 는 필수 입력입니다.")
+    execute("UPDATE utility_loads SET name=?, load_group=?, quantity=?, unit_load=?, source=? WHERE id=?",
+            (name, group, q, u, source, load_id), path)
+
+
+def delete_utility_load(load_id: int, path=None):
+    execute("DELETE FROM utility_loads WHERE id=?", (load_id,), path)
+
+
+def list_utility_loads(review_id: int, path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM utility_loads WHERE review_id=? ORDER BY id", (review_id,), path)
+
+
+EQUIP_KEYS = ["site_id", "type_id", "name", "current_status", "capacity_unit", "existing_capacity",
+              "required_capacity", "install_year", "design_life_years", "condition_score", "capex_estimate",
+              "annual_energy_cost", "annual_maintenance_cost", "replacement_cost", "expected_savings", "notes", "is_demo"]
+
+
+def upsert_equipment(data: dict, equip_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("site_id"):
+        raise ValidationError("'사업장' 을 선택해야 합니다.")
+    if not d.get("type_id"):
+        raise ValidationError("'설비 분류' 를 선택해야 합니다.")
+    d["name"] = _req(d.get("name"), "설비명")
+    d["capacity_unit"] = _req(d.get("capacity_unit"), "용량 단위")
+    for f, lab in [("existing_capacity", "기존 용량"), ("required_capacity", "필요 용량"), ("capex_estimate", "초기 투자비"),
+                   ("annual_energy_cost", "연간 에너지비"), ("annual_maintenance_cost", "연간 유지관리비"),
+                   ("replacement_cost", "예상 교체비"), ("expected_savings", "예상 절감액")]:
+        d[f] = _nonneg(d.get(f), lab)
+    y = d.get("install_year")
+    if y not in (None, ""):
+        y = int(y)
+        if not 1950 <= y <= 2100:
+            raise ValidationError("'설치연도' 는 1950~2100 범위여야 합니다.")
+    d["install_year"] = y or None
+    life = d.get("design_life_years")
+    d["design_life_years"] = int(life) if life not in (None, "", 0) else None
+    if d["design_life_years"] is not None and d["design_life_years"] <= 0:
+        raise ValidationError("'내용연수' 는 1년 이상이어야 합니다.")
+    d["condition_score"] = _int15(d.get("condition_score"), "설비 상태", required=False)
+    d.setdefault("is_demo", 0)
+    d = {k: d.get(k) for k in EQUIP_KEYS}
+    if equip_id:
+        d.pop("is_demo")
+    return _insert_or_update("equipment_systems", d, equip_id, path)
+
+
+def delete_equipment(equip_id: int, path=None):
+    execute("DELETE FROM equipment_systems WHERE id=?", (equip_id,), path)
+
+
+def list_equipment(site_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT e.*, t.name AS type_name, t.is_core, s.name AS site_name FROM equipment_systems e
+             JOIN equipment_types t ON t.id=e.type_id JOIN sites s ON s.id=e.site_id"""
+    params = []
+    if site_id:
+        sql += " WHERE e.site_id=?"
+        params.append(site_id)
+    return query_df(sql + " ORDER BY t.is_core DESC, t.name, e.name", params, path)
+
+
+VERDICTS = ["적정", "조건부 적정", "보완 필요", "재검토 필요"]
+
+
+def upsert_design_review(data: dict, review_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("project_id"):
+        raise ValidationError("'투자사업' 을 선택해야 합니다.")
+    d["title"] = _req(d.get("title"), "검토 건명")
+    if d.get("verdict") in ("", "미판정"):
+        d["verdict"] = None
+    if d.get("verdict") and d["verdict"] not in VERDICTS:
+        raise ValidationError("검토 결과는 적정/조건부 적정/보완 필요/재검토 필요 중 하나여야 합니다.")
+    if d.get("verdict") and d["verdict"] != "적정" and not (d.get("requests") or "").strip():
+        raise ValidationError("'적정' 이외의 판정에는 보완 요청사항을 기록해야 합니다.")
+    if d.get("verdict") and not (d.get("rationale") or "").strip():
+        raise ValidationError("판정 시 판단 근거를 기록해야 합니다.")
+    d["review_date"] = str(d["review_date"]) if d.get("review_date") else None
+    d.setdefault("is_demo", 0)
+    keys = ["project_id", "title", "submitted_by", "reviewer", "review_date", "verdict", "selected_option",
+            "rationale", "requests", "is_demo"]
+    d = {k: d.get(k) for k in keys}
+    if review_id:
+        d.pop("is_demo")
+    return _insert_or_update("design_reviews", d, review_id, path)
+
+
+def delete_design_review(review_id: int, path=None):
+    execute("DELETE FROM design_reviews WHERE id=?", (review_id,), path)
+
+
+def list_design_reviews(project_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT r.*, p.name AS project_name, s.name AS site_name, s.id AS site_id FROM design_reviews r
+             JOIN projects p ON p.id=r.project_id JOIN sites s ON s.id=p.site_id"""
+    params = []
+    if project_id:
+        sql += " WHERE r.project_id=?"
+        params.append(project_id)
+    return query_df(sql + " ORDER BY r.id", params, path)
+
+
+OPTION_SCORES = ["s_capacity", "s_configuration", "s_efficiency", "s_maintainability", "s_supply_stability",
+                 "s_expandability", "s_operational_risk"]
+
+
+def upsert_design_option(data: dict, option_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    d["label"] = _req(d.get("label"), "대안명")
+    d["capex"] = _nonneg(d.get("capex"), "초기 투자비")
+    if d["capex"] is None:
+        raise ValidationError("'초기 투자비' 는 필수 입력입니다.")
+    for f, lab in [("design_capacity", "설계 용량"), ("annual_energy_cost", "연간 에너지비"),
+                   ("annual_maintenance_cost", "연간 유지관리비")]:
+        d[f] = _nonneg(d.get(f), lab)
+    d["annual_energy_cost"] = d["annual_energy_cost"] or 0.0
+    d["annual_maintenance_cost"] = d["annual_maintenance_cost"] or 0.0
+    for k in OPTION_SCORES:
+        d[k] = _int15(d.get(k), k)
+    keys = ["review_id", "label", "description", "design_capacity", "capacity_unit", "capex",
+            "annual_energy_cost", "annual_maintenance_cost", *OPTION_SCORES]
+    return _insert_or_update("design_options", {k: d.get(k) for k in keys}, option_id, path)
+
+
+def delete_design_option(option_id: int, path=None):
+    execute("DELETE FROM design_options WHERE id=?", (option_id,), path)
+
+
+def list_design_options(review_id: int, path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM design_options WHERE review_id=? ORDER BY label", (review_id,), path)

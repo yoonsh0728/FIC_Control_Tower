@@ -125,3 +125,43 @@ def test_seed_is_separate_and_demo_flagged(dbpath):
     assert s[s.name.str.startswith("[DEMO]")].is_demo.all()
     db.delete_demo_data(dbpath)
     assert db.list_sites(dbpath).name.tolist() == ["User Site"]   # user data untouched
+
+
+def test_phase2_utility_and_units(dbpath):
+    sid = _site(dbpath)
+    rid = db.upsert_utility_review(dict(site_id=sid, utility="전력", unit="kW", existing_capacity=1000,
+                                        diversity_factor=0.7, power_factor=0.9), path=dbpath)
+    db.add_utility_load(rid, "line", 2, 300, "공정", path=dbpath)
+    assert len(db.list_utility_loads(rid, dbpath)) == 1
+    with pytest.raises(db.ValidationError):      # unit mismatch for utility
+        db.upsert_utility_review(dict(site_id=sid, utility="냉각 및 냉동", unit="kW"), path=dbpath)
+    with pytest.raises(db.ValidationError):      # power factor on non-power
+        db.upsert_utility_review(dict(site_id=sid, utility="냉각 및 냉동", unit="RT", power_factor=0.9), path=dbpath)
+    with pytest.raises(db.ValidationError):
+        db.add_utility_load(rid, "bad", 1, -5, path=dbpath)
+    with pytest.raises(db.ValidationError):      # site with engineering data cannot be deleted silently
+        db.delete_site(sid, dbpath)
+    db.delete_utility_review(rid, dbpath)
+    assert db.list_utility_loads(rid, dbpath).empty
+
+
+def test_phase2_equipment_and_design(dbpath):
+    sid = _site(dbpath)
+    tid = int(db.list_lookup("equipment_types", dbpath).id.iloc[0])
+    eid = db.upsert_equipment(dict(site_id=sid, type_id=tid, name="Chiller", capacity_unit="RT",
+                                   existing_capacity=800, condition_score=4), path=dbpath)
+    with pytest.raises(db.ValidationError):
+        db.upsert_equipment(dict(site_id=sid, type_id=tid, name="X", capacity_unit="RT", condition_score=9), path=dbpath)
+    db.add_lookup("equipment_types", "질소 발생기", dbpath)
+    pid = db.create_project(dict(site_id=sid, name="P", investment_type="증축"), dbpath)
+    rv = db.upsert_design_review(dict(project_id=pid, title="기본설계 검토"), path=dbpath)
+    with pytest.raises(db.ValidationError):      # non-'적정' verdict needs requests
+        db.upsert_design_review(dict(project_id=pid, title="t", verdict="보완 필요", rationale="r"), rv, dbpath)
+    db.upsert_design_review(dict(project_id=pid, title="t", verdict="조건부 적정", rationale="r", requests="q"), rv, dbpath)
+    scores = {k: 3 for k in db.OPTION_SCORES}
+    db.upsert_design_option(dict(review_id=rv, label="Opt1", capex=100, **scores), path=dbpath)
+    with pytest.raises(db.ValidationError):
+        db.upsert_design_option(dict(review_id=rv, label="Opt2", capex=None, **scores), path=dbpath)
+    db.delete_project(pid, dbpath)               # cascades design reviews/options
+    assert db.list_design_reviews(path=dbpath).empty
+    db.delete_equipment(eid, dbpath)

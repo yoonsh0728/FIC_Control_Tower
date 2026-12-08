@@ -81,11 +81,79 @@ RISKS = [(0, "공급 안정성", "냉동기 납기 지연(해외 제작)", 4, 4,
          (2, "공급 안정성", "추가 수전 용량 확보 지연", 3, 5, "한전 협의 조기 착수", "전력 담당")]
 
 
+def seed_phase2(path=None) -> bool:
+    """Engineering Review demo data (utility reviews, equipment, design reviews). Idempotent."""
+    with db.get_conn(path) as conn:
+        if conn.execute("SELECT 1 FROM utility_reviews WHERE is_demo=1").fetchone():
+            return False
+    sites = db.list_sites(path).set_index("name")
+    projs = db.list_projects(path).set_index("name")
+    if "[DEMO] Ulsan Component Plant" not in sites.index:
+        return False
+    ulsan = int(sites.loc["[DEMO] Ulsan Component Plant", "id"])
+    dc = int(sites.loc["[DEMO] Pyeongtaek Data Center", "id"])
+    chiller = int(projs.loc["Chiller Plant Replacement", "id"])
+    itload = int(projs.loc["IT Load 10MW Expansion", "id"])
+    reviews = [
+        (dict(site_id=ulsan, project_id=chiller, utility="냉각 및 냉동", unit="RT", existing_capacity=2400, existing_load=1650,
+              diversity_factor=0.85, design_margin_pct=10, reserve_target_pct=15, supply_stability=2,
+              notes="냉동기 3×800RT, N+0 운전 — 1대 고장 시 공급 부족"),
+         [("신규 도장라인 공정냉각", "공정", 2, 180, "설계사 부하계산서(DEMO)"), ("항온 검사실", "공조", 1, 120, "설계사 부하계산서(DEMO)"),
+          ("사무동 증축 냉방", "공조", 1, 90, "개략 원단위(DEMO)")]),
+        (dict(site_id=ulsan, project_id=None, utility="전력", unit="kW", existing_capacity=16000, existing_load=11200,
+              diversity_factor=0.7, design_margin_pct=10, reserve_target_pct=20, power_factor=0.9, supply_stability=4,
+              notes="수전 22.9kV 20MVA (역률 0.8 기준 16,000kW)"),
+         [("도장라인 설비", "공정", 1, 2200, "설비사 사양(DEMO)"), ("냉동기 교체분(고효율)", "유틸리티", 3, 480, "제조사 데이터(DEMO)"),
+          ("압축기 추가", "유틸리티", 1, 250, "제조사 데이터(DEMO)")]),
+        (dict(site_id=ulsan, project_id=None, utility="압축공기", unit="Nm³/min", existing_capacity=160, existing_load=118,
+              diversity_factor=0.7, design_margin_pct=15, reserve_target_pct=15, supply_stability=3,
+              notes="250kW×4대, 노후 1대 상시 정비 중"),
+         [("도장 로봇", "공정", 12, 1.8, "설비사 사양(DEMO)"), ("공압 지그", "공정", 30, 0.4, "설비사 사양(DEMO)")]),
+        (dict(site_id=dc, project_id=itload, utility="전력", unit="kW", existing_capacity=32000, existing_load=21500,
+              diversity_factor=1.0, design_margin_pct=5, reserve_target_pct=10, power_factor=0.95, supply_stability=4,
+              notes="IT 20MW + 기반설비, 154kV 수전"),
+         [("IT 랙 증설", "IT", 10, 1000, "고객 요구(DEMO)"), ("냉각 설비 증설 (PUE 1.35 가정)", "기반설비", 1, 3500, "개략(DEMO)")]),
+    ]
+    for d, loads in reviews:
+        rid = db.upsert_utility_review(dict(d, is_demo=1), path=path)
+        for n, g, q, u, src in loads:
+            db.add_utility_load(rid, n, q, u, g, src, path=path)
+    types = db.list_lookup("equipment_types", path).set_index("name").id
+    equip = [
+        ("냉동기 및 냉각수 시스템", "터보냉동기 #1~#3", "고장 빈도 증가, COP 4.2", "RT", 2400, 2900, 2004, 20, 4, 9500, 2100, 450, 7800, 750),
+        ("공기압축기 및 압축공기 시스템", "공기압축기 #1~#4", "1대 상시 정비", "Nm³/min", 160, 175, 2009, 15, 4, 1600, 820, 140, 1400, 260),
+        ("보일러 및 LNG 열원 시스템", "노통연관 보일러 #1~#2", "운전 양호", "ton/h", 10, 8, 2012, 20, 2, 1200, 650, 60, 1100, 90),
+        ("급수 및 펌프 시스템", "공업용수 가압펌프", "정속 운전", "m³/h", 220, 200, 2010, 15, 3, 280, 120, 25, 250, 45),
+        ("공조 및 항온항습 시스템", "검사실 항온항습기", "온도 편차 발생", "CMH", 60000, 72000, 2014, 15, 3, 900, 310, 70, 800, 60),
+        ("수변전 설비", "22.9kV 수변전", "정기 점검 양호", "kVA", 20000, 18300, 2004, 30, 2, None, None, 40, None, None),
+    ]
+    for t, n, st_, unit, ec, rc, yr, life, cond, capex, en, mt, rep, sav in equip:
+        db.upsert_equipment(dict(site_id=ulsan, type_id=int(types[t]), name=n, current_status=st_, capacity_unit=unit,
+                                 existing_capacity=ec, required_capacity=rc, install_year=yr, design_life_years=life,
+                                 condition_score=cond, capex_estimate=capex, annual_energy_cost=en,
+                                 annual_maintenance_cost=mt, replacement_cost=rep, expected_savings=sav, is_demo=1), path=path)
+    rv = db.upsert_design_review(dict(project_id=chiller, title="냉동기 교체 기본설계 대안 검토", submitted_by="DEMO 설계사",
+                                      reviewer="시설투자팀", review_date="2026-02-10", verdict="조건부 적정",
+                                      selected_option="Option 2: 인버터 터보 4×800RT (N+1)",
+                                      rationale="N+1 구성으로 고장 시 공급 안정성 확보, 인버터 적용으로 부분부하 효율 우수",
+                                      requests="1) 피크부하 산정 근거(하절기 실측) 제출 2) 냉각탑 증설 용량 재검토 3) 공사 중 임시 냉방 계획 제출",
+                                      is_demo=1), path=path)
+    opts = [("Option 1: 정속 터보 3×1,000RT", "동일 방식 대형화", 3000, 8200, 1700, 210, 4, 3, 2, 4, 2, 3, 2),
+            ("Option 2: 인버터 터보 4×800RT (N+1)", "N+1 다중화", 3200, 9500, 1350, 180, 5, 5, 4, 4, 5, 4, 5),
+            ("Option 3: 흡수식+터보 혼합", "LNG 흡수식 1대 병용", 2900, 10400, 1500, 260, 4, 3, 3, 2, 4, 3, 3)]
+    for o in opts:
+        keys = ["label", "description", "design_capacity", "capex", "annual_energy_cost", "annual_maintenance_cost",
+                *db.OPTION_SCORES]
+        db.upsert_design_option(dict(zip(keys, o), review_id=rv, capacity_unit="RT"), path=path)
+    return True
+
+
 def seed(path=None, reset: bool = False) -> bool:
     db.init_db(path)
     if reset:
         db.delete_demo_data(path)
     if db.has_demo_data(path):
+        seed_phase2(path)
         return False
     ind = {r.name: r.id for r in db.list_lookup("industries", path).itertuples()}
     ft = {r.name: r.id for r in db.list_lookup("facility_types", path).itertuples()}
@@ -120,9 +188,10 @@ def seed(path=None, reset: bool = False) -> bool:
     for sid, (e, g, w) in zip(site_ids, [(5200, 1100, 180), (21000, 2600, 900), (14500, 100, 220), (900, 650, 40), (2100, 400, 120)]):
         db.execute("INSERT INTO energy_costs(site_id, year, electricity_cost, lng_cost, water_cost) VALUES (?,?,?,?,?)",
                    (sid, 2025, e, g, w), path)
+    seed_phase2(path)
     return True
 
 
 if __name__ == "__main__":
     loaded = seed(reset="--reset" in sys.argv)
-    print("DEMO DATA loaded." if loaded else "DEMO DATA already present — nothing changed.")
+    print("DEMO DATA loaded." if loaded else "DEMO DATA already present (missing Phase 2 demo rows added if any).")

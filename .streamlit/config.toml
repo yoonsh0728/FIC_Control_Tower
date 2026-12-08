@@ -10,15 +10,15 @@ gatherUsageStats = false
 
 [theme]
 base = "light"
-primaryColor = "#1D4F91"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F5F8"
+primaryColor = "#1E4FA3"
+backgroundColor = "#F4F6FA"
+secondaryBackgroundColor = "#EEF2F7"
 textColor = "#16202E"
 font = "Pretendard, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif"
 headingFont = "Pretendard, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif"
 codeFont = "'JetBrains Mono', Consolas, monospace"
-baseRadius = "2px"
-borderColor = "#D8DDE5"
+baseRadius = "6px"
+borderColor = "#E1E6EE"
 showWidgetBorder = true
 baseFontSize = 14
 
@@ -40,7 +40,7 @@ url = "app/static/fonts/Pretendard-Bold.woff2"
 weight = 700
 
 [theme.sidebar]
-backgroundColor = "#0F1B2D"
-secondaryBackgroundColor = "#17263D"
-textColor = "#C9D2DF"
-borderColor = "#22344F"
+backgroundColor = "#0E2547"
+secondaryBackgroundColor = "#163563"
+textColor = "#D5DEEC"
+borderColor = "#22406E"

@@ -82,8 +82,44 @@ with tab_list:
         if len(en):
             section("Energy Cost", config.MONEY_LABEL)
             st.dataframe(en[["year", "electricity_cost", "lng_cost", "water_cost"]].rename(columns={
-                "year": "연도", "electricity_cost": "전력", "lng_cost": "LNG", "water_cost": "용수"}), hide_index=True)
-        st.caption("설비 자산·운영비·LCC 상세는 Phase 2/3/5 모듈에서 이 사업장과 연결되어 표시됩니다.")
+                "year": "연도", "electricity_cost": "전력", "lng_cost": "LNG", "water_cost": "용수"}), hide_index=True,
+                         column_config=numfmt({"연도": st.column_config.NumberColumn(format="%d")}))
+        section("Engineering Summary", "Engineering Review 연동")
+        from services import utility_calculator as uc
+        ur, eq = db.list_utility_reviews(int(sid)), db.list_equipment(int(sid))
+        stat = []
+        for r in ur.itertuples():
+            loads = db.list_utility_loads(int(r.id))
+            try:
+                c = uc.evaluate_capacity([uc.Load(x.name, x.quantity, x.unit_load, x.load_group or "") for x in loads.itertuples()],
+                                         r.unit, None if pd.isna(r.existing_capacity) else r.existing_capacity,
+                                         0 if pd.isna(r.existing_load) else r.existing_load, r.diversity_factor,
+                                         r.design_margin_pct, r.reserve_target_pct,
+                                         None if pd.isna(r.power_factor) else r.power_factor)
+                stat.append((r.utility, r.unit, c.status, c.expansion_needed))
+            except ValueError:
+                stat.append((r.utility, r.unit, "오류", None))
+        pill = {"부족": "late", "예비율 미달": "risk", "적정": "ok", "판단불가": "hold", "오류": "hold"}
+        g1, g2 = st.columns(2)
+        with g1, st.container(key="card_site_util"):
+            st.markdown('<div class="card-h"><span class="t">Utility Capacity</span><span class="s">공급능력 vs 수요</span></div>'
+                        + ("".join(f'<div class="list-row"><div class="m">{u} <span class="d">({un})</span></div>'
+                                   f'<div class="r"><span class="pill {pill[stt]}">{stt}</span> '
+                                   f'<span class="d">{"" if ex is None else f"증설 {ex:,.0f} {un}"}</span></div></div>' for u, un, stt, ex in stat)
+                           or '<div class="empty">유틸리티 검토 없음</div>'), unsafe_allow_html=True)
+        with g2, st.container(key="card_site_eq"):
+            yr = pd.Timestamp.today().year
+            rows = []
+            for x in eq.itertuples():
+                nn = lambda v: None if v is None or (isinstance(v, float) and v != v) else v
+                a = uc.equipment_assessment(nn(x.existing_capacity), nn(x.required_capacity), nn(x.install_year),
+                                            nn(x.design_life_years), nn(x.condition_score), None, None, yr)
+                tone = "late" if a["need"] == "교체·증설 필요" else "risk" if a["need"] == "교체 계획 수립" else "ok" if a["need"] == "유지" else "hold"
+                rows.append(f'<div class="list-row"><div class="m">{x.name} <span class="d">· {x.type_name}</span></div>'
+                            f'<div class="r"><span class="pill {tone}">{a["need"]}</span></div></div>')
+            st.markdown('<div class="card-h"><span class="t">Major Equipment</span><span class="s">교체·증설 판정</span></div>'
+                        + ("".join(rows) or '<div class="empty">등록 설비 없음</div>'), unsafe_allow_html=True)
+        st.page_link("pages/04_engineering_review.py", label="Engineering Review에서 상세 보기 →")
 
 with tab_new:
     data = site_form("new_site")
