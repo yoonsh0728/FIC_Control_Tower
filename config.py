@@ -8,6 +8,9 @@ BASE_DIR = Path(__file__).resolve().parent
 IN_BROWSER = sys.platform == "emscripten"
 _default_db = Path("/mnt/fic/fic_control_tower.db") if IN_BROWSER else BASE_DIR / "data" / "fic_control_tower.db"
 DB_PATH = Path(os.environ.get("FIC_DB_PATH", _default_db))
+# PostgreSQL: set FIC_DATABASE_URL (or DATABASE_URL), e.g. postgresql://user:pass@host:5432/dbname?sslmode=require
+# When set, the app stores everything in PostgreSQL; when empty, it uses the SQLite file above.
+DATABASE_URL = (os.environ.get("FIC_DATABASE_URL") or os.environ.get("DATABASE_URL") or "").strip()
 UPLOAD_DIR = BASE_DIR / "uploads"
 REPORT_DIR = Path("/tmp/generated_reports") if IN_BROWSER else BASE_DIR / "generated_reports"
 

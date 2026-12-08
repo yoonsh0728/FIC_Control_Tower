@@ -37,31 +37,38 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 - 금액 단위: **백만원 (KRW million)**
 
 ## 데이터 저장 · 영속성
+저장소는 두 가지 중 선택합니다 (코드 수정 없음, 환경변수 하나):
+- **SQLite (기본)** — 설정 없이 `data/fic_control_tower.db` 파일에 저장. 내 PC 에서 혼자 쓸 때.
+- **PostgreSQL** — `FIC_DATABASE_URL` 을 설정하면 DB 서버에 저장. Streamlit Cloud 배포·장기 운영용 (재시작해도 유지).
+  기존 SQLite 데이터는 `python -m database.migrate_to_postgres` 로 검증과 함께 옮깁니다 → [`docs/POSTGRESQL_MIGRATION.md`](docs/POSTGRESQL_MIGRATION.md)
+
 | 항목 | 위치 / 방법 |
 |---|---|
-| 데이터베이스 | `data/fic_control_tower.db` (SQLite 파일 1개). 환경변수 `FIC_DB_PATH` 로 위치 변경 가능 |
+| 데이터베이스 | SQLite: `data/fic_control_tower.db` (`FIC_DB_PATH` 로 변경) · PostgreSQL: `FIC_DATABASE_URL` |
 | 스키마 | `database/schema.sql` — 앱 시작 시 `init_db()` 가 **없는 테이블만** 생성 (멱등, 기존 데이터 삭제·초기화 없음) |
 | DEMO / 사용자 구분 | 주요 테이블의 `is_demo` 컬럼 (1 = DEMO). 사용자 입력은 항상 0 |
-| 백업 | 사이드바 **데이터 백업 · 복원 → 백업 파일 만들기 → DB 백업 다운로드** (운영 중에도 일관된 스냅샷) |
+| 백업 | SQLite: 사이드바 **데이터 백업 · 복원 → 백업 파일 만들기 → DB 백업 다운로드** · PostgreSQL: DB 서비스 자동 백업 / `pg_dump` |
 | 복원 | 같은 메뉴에서 `.db` 업로드 → **복원 실행**. 파일 검사(SQLite 여부·무결성·필수 테이블) 후 교체하며, 교체 전 DB는 `data/backups/before_restore_*.db` 로 자동 보관. 구버전 백업도 복원 후 새 테이블이 자동 추가됨 |
 | CSV 내보내기 | 같은 메뉴 **CSV 내보내기** (전체 27개 테이블, FK 순서, UTF-8) 또는 `python -m database.export_data export/` |
 | Excel 보고서 | `generated_reports/` (Git 제외) |
 
 > **Streamlit Community Cloud 주의:** 클라우드 서버의 디스크는 재시작·재배포 시 초기화됩니다. 클라우드에서 실제 데이터를 입력한다면
-> 작업 후 반드시 **DB 백업 다운로드**를 하고, 다시 열었을 때 **복원**하세요. 장기 운영은 PostgreSQL 전환(`docs/POSTGRESQL_MIGRATION.md`)을 권장합니다.
+> **PostgreSQL(`FIC_DATABASE_URL`)을 사용**하세요. SQLite 로 둔다면 작업 후 **DB 백업 다운로드**, 다시 열었을 때 **복원**이 필요합니다.
 
 ## 배포 (GitHub · Streamlit Community Cloud)
 자세한 순서는 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). 요약:
 1. GitHub에 저장소를 만들고 이 폴더를 push (`data/*.db`, 백업, 보고서, secrets 는 `.gitignore` 로 제외됨)
 2. https://share.streamlit.io → **Create app** → 저장소 / 브랜치 `main` / Main file `app.py` / Python 3.12
-3. (선택) **Advanced settings → Secrets** 에 `.streamlit/secrets.toml.example` 내용 붙여넣기
+3. **Advanced settings → Secrets** 에 `.streamlit/secrets.toml.example` 참고해 입력
+   - `FIC_DATABASE_URL` : PostgreSQL 주소 (실제 데이터를 클라우드에 보관할 때 **필수**)
    - `FIC_AUTO_DEMO = "1"` : 빈 DB로 처음 열릴 때 DEMO 자동 로드 (공개 데모용)
    - `ANTHROPIC_API_KEY` : AI Assistant 사용 시에만
 
 ## 환경변수 / Secrets
 | 이름 | 기본값 | 설명 |
 |---|---|---|
-| `FIC_DB_PATH` | `data/fic_control_tower.db` | SQLite 파일 위치 |
+| `FIC_DATABASE_URL` | (없음 = SQLite) | PostgreSQL 주소 `postgresql://user:pass@host:5432/db?sslmode=require`. `DATABASE_URL` 도 인식 |
+| `FIC_DB_PATH` | `data/fic_control_tower.db` | SQLite 파일 위치 (PostgreSQL 미사용 시) |
 | `FIC_AUTO_DEMO` | (꺼짐) | `1` 이면 DB가 비어 있을 때 최초 1회 DEMO 로드. DEMO를 직접 삭제한 뒤에는 다시 로드하지 않음 |
 | `ANTHROPIC_API_KEY` | (없음) | AI Assistant. 없으면 AI 패널만 꺼지고 나머지 기능은 정상 |
 | `FIC_AI_MODEL` | `claude-opus-5-5` | AI 모델 |
@@ -70,6 +77,7 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 - `'streamlit' is not recognized` → `run_windows.bat` 을 쓰거나 `.venv\Scripts\python.exe -m streamlit run app.py` 로 실행
 - 포트 사용 중 → `python -m streamlit run app.py --server.port 8502`
 - `pip install` 실패 → Python 버전 확인 (3.11~3.13), 회사망이면 프록시 설정 필요
+- `PostgreSQL 에 연결할 수 없습니다` → 주소·비밀번호·`?sslmode=require` 확인, DB 서비스의 외부 접속 허용 확인
 - 화면이 빈 상태 → 정상입니다. 사이드바 **Demo data 로드** 또는 데이터 입력
 
 ## 프로젝트 구조
@@ -79,8 +87,9 @@ config.py              경로·단위·디자인 토큰·환경변수
 pages/                 6개 메뉴 화면 (01_dashboard ~ 06_facility_lifecycle)
 components/            사이드바·KPI·차트·AI 패널 등 UI 부품
 services/              계산 로직 (CAPEX·EVM·LCC·수명주기·환율·AI) — UI/DB 비의존
-database/              schema.sql · db.py(모든 SQL) · seed_data.py(DEMO) · export_data.py(CSV)
-tests/                 pytest 113개 (계산·DB·백업·UI)
+database/              schema.sql · db.py(모든 SQL) · pg.py(PostgreSQL 어댑터) · migrate_to_postgres.py
+                       seed_data.py(DEMO) · export_data.py(CSV)
+tests/                 pytest (계산·DB·백업·UI·PostgreSQL) — SQLite/PostgreSQL 양쪽에서 실행 가능
 static/fonts/          Pretendard 폰트 (OFL)
 data/                  SQLite DB (Git 제외)
 docs/                  배포·PostgreSQL 전환 가이드, 스크린샷

@@ -139,7 +139,17 @@ def setup_page(title: str):
     """Common bootstrap for every page (direct URL access behaves the same)."""
     st.set_page_config(page_title=f"{title} | {config.APP_TITLE}", page_icon=":material/domain:", layout="wide",
                        initial_sidebar_state="auto")
-    db.init_db()   # idempotent; never resets user data
+    try:
+        db.init_db()   # idempotent; never resets user data
+    except Exception as e:
+        if db.backend() != "postgresql":
+            raise
+        import re
+        safe = re.sub(r"//([^:/@]+):[^@]*@", r"//\1:****@", config.DATABASE_URL)
+        st.error(f"PostgreSQL 에 연결할 수 없습니다: {safe}\n\n{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}\n\n"
+                 "FIC_DATABASE_URL (주소·비밀번호·sslmode=require) 과 DB 서버의 외부 접속 허용을 확인하세요. "
+                 "SQLite 로 실행하려면 FIC_DATABASE_URL 을 지우면 됩니다.")
+        st.stop()
     if (config.IN_BROWSER or config.AUTO_DEMO) and not st.session_state.get("_browser_seeded"):
         # load DEMO data only once, into an empty database (existing data is never touched); the marker file
         # keeps it from coming back after the user deletes the demo data on purpose
@@ -200,15 +210,21 @@ def render_sidebar():
 
         st.markdown('<div class="user-box"><div class="av">DU</div><div><div class="un">DEMO USER</div>'
                     '<div class="ur">Facility Investment · Owner</div></div></div>'
-                    f'<div class="side-foot">v0.7 · SQLite<br>단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
+                    f'<div class="side-foot">v0.8 · {"PostgreSQL" if db.backend() == "postgresql" else "SQLite"}<br>단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
                     unsafe_allow_html=True)
 
 
 def data_backup_panel():
     """Download / restore the whole SQLite DB, and CSV export for PostgreSQL migration."""
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
-    st.caption("Streamlit Cloud 등 서버가 재시작되면 파일이 초기화될 수 있습니다. 입력 후 DB 백업 파일을 내려받아 두세요.")
-    if st.button("백업 파일 만들기", key="bk_make", use_container_width=True):
+    is_pg = db.backend() == "postgresql"
+    if is_pg:
+        st.caption("저장소: PostgreSQL (서버에 영구 저장). DB 백업은 PostgreSQL 서비스의 자동 백업 / pg_dump 를 사용하고, "
+                   "아래 CSV 내보내기로 전체 데이터를 내려받을 수 있습니다.")
+    else:
+        st.caption("저장소: SQLite 파일. Streamlit Cloud 등 서버가 재시작되면 파일이 초기화될 수 있습니다. "
+                   "입력 후 DB 백업 파일을 내려받아 두세요.")
+    if not is_pg and st.button("백업 파일 만들기", key="bk_make", use_container_width=True):
         st.session_state["_bk_bytes"] = db.backup_bytes()
         st.session_state["_bk_name"] = f"fic_control_tower_{stamp}.db"
     if st.session_state.get("_bk_bytes"):
@@ -220,6 +236,8 @@ def data_backup_panel():
     if st.session_state.get("_csv_bytes"):
         st.download_button("전체 테이블 CSV (.zip)", st.session_state["_csv_bytes"], st.session_state["_csv_name"],
                            mime="application/zip", key="csv_dl", use_container_width=True)
+    if is_pg:
+        return
     up = st.file_uploader("백업 복원 (.db)", type=["db", "sqlite", "sqlite3"], key="bk_up")
     if up is not None:
         st.warning("복원하면 현재 데이터가 백업 파일 내용으로 바뀝니다. 현재 DB는 data/backups/ 에 자동 보관됩니다.")
@@ -239,7 +257,7 @@ def data_as_of() -> str:
     try:
         with db.get_conn() as conn:
             v = conn.execute("SELECT MAX(t) FROM (SELECT MAX(updated_at) t FROM sites UNION ALL "
-                             "SELECT MAX(updated_at) FROM projects UNION ALL SELECT MAX(created_at) FROM capex_items)").fetchone()[0]
+                             "SELECT MAX(updated_at) FROM projects UNION ALL SELECT MAX(created_at) FROM capex_items) u").fetchone()[0]
         return v[:16] if v else "—"
     except Exception:
         return "—"

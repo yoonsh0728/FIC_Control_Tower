@@ -14,8 +14,34 @@ from typing import Any, Iterable
 import pandas as pd
 
 import config
+from database import pg
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+
+
+def _integrity_errors():
+    errs = [sqlite3.IntegrityError]
+    try:
+        errs.append(pg.integrity_error())
+    except ImportError:
+        pass
+    return tuple(errs)
+
+
+IntegrityError = _integrity_errors()
+
+
+def backend(path=None) -> str:
+    """'postgresql' or 'sqlite' for the given target (None = the app's configured database)."""
+    if path is None:
+        return "postgresql" if pg.is_url(config.DATABASE_URL) else "sqlite"
+    return "postgresql" if pg.is_url(path) else "sqlite"
+
+
+def _target(path=None):
+    if path is None:
+        return config.DATABASE_URL if backend() == "postgresql" else Path(config.DB_PATH)
+    return path if pg.is_url(path) else Path(path)
 
 
 def _db_path(path: str | Path | None = None) -> Path:
@@ -24,7 +50,20 @@ def _db_path(path: str | Path | None = None) -> Path:
 
 @contextmanager
 def get_conn(path: str | Path | None = None):
-    p = _db_path(path)
+    t = _target(path)
+    if isinstance(t, str):                      # PostgreSQL
+        conn = pg.connection(t)
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
+        return
+    p = t
     p.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(p)
     conn.row_factory = sqlite3.Row
@@ -41,7 +80,7 @@ def get_conn(path: str | Path | None = None):
 
 def init_db(path: str | Path | None = None) -> None:
     with get_conn(path) as conn:
-        conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+        conn.executescript(pg.schema_sql() if backend(path) == "postgresql" else SCHEMA_PATH.read_text(encoding="utf-8"))
         conn.executemany("INSERT OR IGNORE INTO industries(name) VALUES (?)",
                          [(n,) for n in config.DEFAULT_INDUSTRIES])
         conn.executemany("INSERT OR IGNORE INTO facility_types(name) VALUES (?)",
@@ -54,6 +93,10 @@ def init_db(path: str | Path | None = None) -> None:
 
 def query_df(sql: str, params: Iterable[Any] = (), path=None) -> pd.DataFrame:
     with get_conn(path) as conn:
+        if isinstance(conn, pg.Connection):
+            cur = conn.execute(sql, list(params))
+            cols = [d.name for d in cur.description] if cur.description else []
+            return pd.DataFrame.from_records([tuple(r) for r in cur.fetchall()], columns=cols)
         return pd.read_sql_query(sql, conn, params=list(params))
 
 
@@ -150,7 +193,7 @@ def create_site(data: dict, path=None) -> int:
     try:
         return execute(f"INSERT INTO sites({','.join(d)}) VALUES ({','.join('?' * len(d))})",
                        d.values(), path)
-    except sqlite3.IntegrityError as e:
+    except IntegrityError as e:
         raise ValidationError(f"사업장 저장 실패 (중복 또는 무결성 오류): {e}")
 
 
@@ -160,7 +203,7 @@ def update_site(site_id: int, data: dict, path=None) -> None:
     sets = ",".join(f"{k}=?" for k in d) + ",updated_at=CURRENT_TIMESTAMP"
     try:
         execute(f"UPDATE sites SET {sets} WHERE id=?", [*d.values(), site_id], path)
-    except sqlite3.IntegrityError as e:
+    except IntegrityError as e:
         raise ValidationError(f"사업장 수정 실패: {e}")
 
 
@@ -228,7 +271,7 @@ def create_project(data: dict, path=None) -> int:
     try:
         return execute(f"INSERT INTO projects({','.join(d)}) VALUES ({','.join('?' * len(d))})",
                        d.values(), path)
-    except sqlite3.IntegrityError as e:
+    except IntegrityError as e:
         raise ValidationError(f"프로젝트 저장 실패 (중복 또는 무결성 오류): {e}")
 
 
@@ -238,7 +281,7 @@ def update_project(project_id: int, data: dict, path=None) -> None:
     sets = ",".join(f"{k}=?" for k in d) + ",updated_at=CURRENT_TIMESTAMP"
     try:
         execute(f"UPDATE projects SET {sets} WHERE id=?", [*d.values(), project_id], path)
-    except sqlite3.IntegrityError as e:
+    except IntegrityError as e:
         raise ValidationError(f"프로젝트 수정 실패: {e}")
 
 
@@ -333,7 +376,7 @@ def upsert_alternative(data: dict, alt_id: int | None = None, path=None) -> int:
             return alt_id
         return execute(f"INSERT INTO investment_alternatives({','.join(d)}) VALUES ({','.join('?' * len(d))})",
                        d.values(), path)
-    except sqlite3.IntegrityError as e:
+    except IntegrityError as e:
         raise ValidationError(f"대안 저장 실패 (동일 대안명 중복 등): {e}")
 
 
@@ -395,7 +438,7 @@ def _insert_or_update(table, d, row_id, path):
             execute(f"UPDATE {table} SET {','.join(f'{k}=?' for k in d)} WHERE id=?", [*d.values(), row_id], path)
             return row_id
         return execute(f"INSERT INTO {table}({','.join(d)}) VALUES ({','.join('?' * len(d))})", d.values(), path)
-    except sqlite3.IntegrityError as e:
+    except IntegrityError as e:
         raise ValidationError(f"저장 실패 (중복 또는 무결성 오류): {e}")
 
 
@@ -1072,6 +1115,7 @@ REQUIRED_TABLES = {"sites", "projects", "capex_items"}
 def backup_bytes(path=None) -> bytes:
     """Consistent snapshot of the whole SQLite DB (sqlite3 backup API, safe while the app runs)."""
     import tempfile
+    _sqlite_only(path, "DB 파일 백업")
     src = _db_path(path)
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td) / "backup.db"
@@ -1110,6 +1154,7 @@ def restore_from_bytes(data: bytes, path=None) -> Path:
     The schema is then upgraded in place (init_db), so older backups gain new tables without losing rows.
     """
     from datetime import datetime
+    _sqlite_only(path, "DB 파일 복원")
     problems = validate_backup(data)
     if problems:
         raise ValueError(" ".join(problems))
@@ -1132,8 +1177,20 @@ def restore_from_bytes(data: bytes, path=None) -> Path:
     return safety
 
 
-def table_counts(path=None) -> dict[str, int]:
+def list_tables(path=None) -> list[str]:
     with get_conn(path) as conn:
-        names = [r[0] for r in conn.execute(
+        if isinstance(conn, pg.Connection):
+            return pg.list_tables(conn)
+        return [r[0] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name<>'sqlite_sequence' ORDER BY name")]
+
+
+def table_counts(path=None) -> dict[str, int]:
+    names = list_tables(path)
+    with get_conn(path) as conn:
         return {n: conn.execute(f"SELECT COUNT(*) FROM {n}").fetchone()[0] for n in names}
+
+
+def _sqlite_only(path, what):
+    if backend(path) == "postgresql":
+        raise ValueError(f"{what} 은(는) SQLite 전용입니다. PostgreSQL 은 DB 서버의 백업(pg_dump, 클라우드 자동 백업)을 사용하세요.")

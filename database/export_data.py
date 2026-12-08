@@ -20,9 +20,8 @@ ORDER = ["industries", "facility_types", "cost_categories", "equipment_types", "
 
 def export(out_dir: Path, path=None) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    with db.get_conn(path) as conn:
-        existing = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    missing = existing - set(ORDER) - {"sqlite_sequence"}
+    existing = set(db.list_tables(path))
+    missing = existing - set(ORDER)
     if missing:
         raise RuntimeError(f"export ORDER 에 없는 테이블: {sorted(missing)}")
     files = []

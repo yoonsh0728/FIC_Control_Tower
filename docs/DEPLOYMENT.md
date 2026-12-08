@@ -29,17 +29,19 @@
 `requirements.txt` 에는 실행에 필요한 패키지만 있습니다 (테스트용 pytest 는 `requirements-dev.txt`).
 
 ## 3. 클라우드에서의 데이터 영속성
-Streamlit Community Cloud 의 파일 시스템은 **임시**입니다. 앱이 잠들었다 깨거나, 재부팅·재배포되면 SQLite 파일이 초기화됩니다.
+Streamlit Community Cloud 의 파일 시스템은 **임시**입니다. 앱이 잠들었다 깨거나 재부팅·재배포되면 SQLite 파일이 초기화됩니다.
 
 | 용도 | 권장 방식 |
 |---|---|
-| 포트폴리오 공개 데모 | `FIC_AUTO_DEMO = "1"` — 초기화되어도 DEMO 가 자동으로 다시 로드됨 |
-| 실제 데이터 입력 (소규모) | 로컬(Windows) 실행 권장. 클라우드에서 입력했다면 사이드바 **DB 백업 다운로드** → 다음 접속 시 **복원** |
-| 실제 데이터 장기 운영 | PostgreSQL(Supabase / Neon 등) 전환 — `docs/POSTGRESQL_MIGRATION.md` |
+| 실제 데이터 입력·보관 | **PostgreSQL** (Supabase / Neon 무료 플랜 등). Secrets 에 `FIC_DATABASE_URL = "postgresql://...?sslmode=require"` |
+| 기존 PC 데이터를 클라우드로 | PC 에서 `python -m database.migrate_to_postgres --to "<주소>"` 실행 후 Cloud 에 같은 주소 설정 |
+| 포트폴리오 공개 데모 | `FIC_AUTO_DEMO = "1"` (SQLite 그대로) — 초기화되어도 DEMO 가 자동으로 다시 로드됨 |
+
+자세한 절차: [`POSTGRESQL_MIGRATION.md`](POSTGRESQL_MIGRATION.md)
 
 ## 4. 배포 전 점검 (로컬)
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q                       # 113 passed 기대
+python -m pytest -q                       # 모두 passed (PostgreSQL 전용 일부는 skipped)
 streamlit run app.py                      # 6개 메뉴 이동 확인
 ```

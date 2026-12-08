@@ -103,14 +103,18 @@ def test_capex_and_alt_validation(dbpath):
 
 
 def test_db_check_constraint_backstop(dbpath):
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(db.IntegrityError):
         db.execute("INSERT INTO sites(name, country, gfa_m2) VALUES ('Z','K',-1)", path=dbpath)
 
 
 def test_persistence_across_connections(dbpath):
     _site(dbpath, "Persistent")
     # brand-new connection/process-equivalent read
-    con = sqlite3.connect(dbpath)
+    if db.backend(dbpath) == "postgresql":
+        from database import pg
+        con = pg.raw_connect(dbpath)
+    else:
+        con = sqlite3.connect(dbpath)
     assert con.execute("SELECT name FROM sites").fetchone()[0] == "Persistent"
     con.close()
 

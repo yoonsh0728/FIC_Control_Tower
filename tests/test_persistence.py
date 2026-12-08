@@ -6,6 +6,7 @@ import zipfile
 import pytest
 
 from database import db, export_data, seed_data
+from tests.conftest import sqlite_only
 
 
 def _site(**kw):
@@ -14,6 +15,7 @@ def _site(**kw):
     return db.create_site(d)
 
 
+@sqlite_only
 def test_backup_restore_roundtrip(dbpath, tmp_path):
     _site()
     data = db.backup_bytes(dbpath)
@@ -30,6 +32,7 @@ def test_backup_restore_roundtrip(dbpath, tmp_path):
     conn.close()
 
 
+@sqlite_only
 def test_restore_rejects_bad_files(dbpath):
     _site()
     with pytest.raises(ValueError):
@@ -41,6 +44,7 @@ def test_restore_rejects_bad_files(dbpath):
     assert db.list_sites().name.tolist() == ["User Plant"]   # untouched
 
 
+@sqlite_only
 def test_restore_old_backup_gets_new_tables(dbpath):
     _site()
     with db.get_conn(dbpath) as c:
@@ -51,6 +55,7 @@ def test_restore_old_backup_gets_new_tables(dbpath):
     assert db.list_sites().name.tolist() == ["User Plant"]
 
 
+@sqlite_only
 def test_demo_and_user_data_separated_after_restore(dbpath):
     seed_data.seed()
     _site()
