@@ -12,9 +12,12 @@
 ### Windows (권장 순서)
 1. **Python 3.11 ~ 3.13** 설치: https://www.python.org/downloads/ (설치 화면에서 *Add python.exe to PATH* 체크)
 2. ZIP 압축을 풀고 폴더를 엽니다 (경로에 한글이 있어도 동작하지만, `C:\FIC_Control_Tower` 처럼 짧은 경로를 권장).
-3. `setup_windows.bat` 더블클릭 → `.venv` 가상환경 생성 + 패키지 설치 (최초 1회, 1~3분)
-4. `run_windows.bat` 더블클릭 → 브라우저에서 **http://localhost:8501** 이 열립니다. 종료는 창에서 `Ctrl+C`.
-5. (선택) `test_windows.bat` → 자동 테스트 실행
+3. `setup_windows.bat` 더블클릭 → `.venv` 가상환경 생성 + `requirements.txt` 설치 (최초 1회, 1~3분)
+   - Python 3.13 → 3.12 → 3.11 순으로 자동 선택. 설치 실패 시 오류 마지막 부분을 화면에 보여주고 전체 로그는 `setup_log.txt` 에 남깁니다.
+   - 다시 실행해도 `data/` (내 DB)와 `.env` 는 건드리지 않습니다.
+4. (선택) PostgreSQL 을 쓰려면 `.env.example` 을 `.env` 로 복사해 `FIC_DATABASE_URL` 을 채웁니다. 비밀번호·API Key 는 코드가 아니라 `.env` 에만 넣습니다 (`.env` 는 Git·ZIP 제외). 비워 두면 SQLite.
+5. `run_windows.bat` 더블클릭 → 몇 초 뒤 브라우저에서 **http://localhost:8501** 이 자동으로 열립니다. 종료는 창에서 `Ctrl+C`.
+6. (선택) `test_windows.bat` → 자동 테스트 실행
 
 명령 프롬프트(PowerShell)로 직접 실행할 경우:
 ```powershell
@@ -47,7 +50,8 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 
 접속 방법
 - **어디서나 (권장):** Streamlit Community Cloud 에 배포한 `https://<이름>.streamlit.app` 링크 → PC·폰 공용. 데이터 유지를 위해 PostgreSQL 사용 (아래).
-- **같은 Wi-Fi 안에서:** PC 에서 `run_windows.bat` 실행 → 창에 표시되는 `Network URL` (예: `http://192.168.0.10:8501`) 을 폰 브라우저에 입력.
+- **같은 Wi-Fi 안에서:** `run_windows.bat` 은 보안상 **내 PC(localhost)에서만** 열리도록 실행합니다. 폰에서 접속하려면 직접
+  `.venv\Scripts\python.exe -m streamlit run app.py --server.address 0.0.0.0` 로 실행 → 표시되는 `Network URL` (예: `http://192.168.0.10:8501`) 을 폰에 입력.
   Windows 방화벽이 묻으면 *개인 네트워크* 허용.
 
 ## 데이터 저장 · 영속성
@@ -63,8 +67,13 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 | DEMO / 사용자 구분 | 주요 테이블의 `is_demo` 컬럼 (1 = DEMO). 사용자 입력은 항상 0 |
 | 백업 | SQLite: 사이드바 **데이터 백업 · 복원 → 백업 파일 만들기 → DB 백업 다운로드** · PostgreSQL: DB 서비스 자동 백업 / `pg_dump` |
 | 복원 | 같은 메뉴에서 `.db` 업로드 → **복원 실행**. 파일 검사(SQLite 여부·무결성·필수 테이블) 후 교체하며, 교체 전 DB는 `data/backups/before_restore_*.db` 로 자동 보관. 구버전 백업도 복원 후 새 테이블이 자동 추가됨 |
-| CSV 내보내기 | 같은 메뉴 **CSV 내보내기** (전체 27개 테이블, FK 순서, UTF-8) 또는 `python -m database.export_data export/` |
+| CSV 내보내기 | 같은 메뉴 **CSV 내보내기** (전체 28개 테이블, FK 순서, UTF-8) 또는 `python -m database.export_data export/` |
 | Excel 보고서 | `generated_reports/` (Git 제외) |
+
+**지원하지 않는 것 (명시)**
+- SQLite ↔ PostgreSQL **자동 이전·자동 동기화는 없습니다.** 저장소를 바꿔도 데이터가 따라가지 않으며, 두 저장소는 서로 독립입니다.
+  제공되는 것은 **수동 1회 복사 도구** `python -m database.migrate_to_postgres` (SQLite → PostgreSQL 한 방향, 대상이 비어 있어야 함, 행 수·합계 검증) 뿐입니다. PostgreSQL → SQLite 도구는 없습니다 (CSV 내보내기로 보관).
+- `.db` 백업 다운로드·복원 버튼은 SQLite 전용입니다. PostgreSQL 에서는 숨겨지며 DB 서비스의 백업 / `pg_dump` 를 사용합니다.
 
 > **Streamlit Community Cloud 주의:** 클라우드 서버의 디스크는 재시작·재배포 시 초기화됩니다. 클라우드에서 실제 데이터를 입력한다면
 > **PostgreSQL(`FIC_DATABASE_URL`)을 사용**하세요. SQLite 로 둔다면 작업 후 **DB 백업 다운로드**, 다시 열었을 때 **복원**이 필요합니다.

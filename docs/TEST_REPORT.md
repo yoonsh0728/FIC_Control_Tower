@@ -1,4 +1,51 @@
-# 최종 검증 결과 (2026-12-08)
+# 이번 작업 검증 결과 (2026-12-08, 2차) — 메뉴 이름 변경 · Windows 실행 환경 · PostgreSQL 점검
+
+검증 환경: Linux 클라우드 컨테이너, Python 3.13, Streamlit 1.68, PostgreSQL 16, Chromium. **Windows PC 에서는 실행하지 않았습니다.**
+
+## 1. 회귀 테스트 — 수정 전 / 수정 후
+| 구분 | 수정 전 (기존) | 수정 후 (이번) |
+|---|---|---|
+| pytest · SQLite | 120 passed, 4 skipped (124개) | **127 passed, 4 skipped** (131개, 신규 7개) |
+| pytest · PostgreSQL | 120 passed, 4 skipped | **127 passed, 4 skipped** |
+| 최소 지원 버전 (Streamlit 1.46 · pandas 2.2.3 · plotly 5.24.1 · openpyxl 3.1.2 · anthropic 2.0.0 · psycopg 3.2.2) | 양쪽 120 passed | 새로 복제한 폴더에서 **양쪽 127 passed, 4 skipped** |
+
+skip 4개 = 반대쪽 DB 전용 테스트(예: `.db` 백업은 SQLite 전용). 실패 0. 신규 테스트: 최종 메뉴 이름·순서, `.env` 읽기(BOM 포함·기존 환경변수 우선), `FIC_DATABASE_URL` > `DATABASE_URL` 우선순위, 잘못된 URL 오류 표시, 비밀번호 가림·원인 안내.
+
+영역별 (수정 후, SQLite): CAPEX 7 · 설비/유틸리티 용량 7 · LCC/NPV/ROI·대안 18 · 예산/공정(투자·PM·EVM) 22 · 수명주기 6 · 저장/조회 28 · PostgreSQL 변환/이전 9(+4 skip) · 설정 4 · 화면 로딩/UI 19 · AI(키 없음)/환율 7 — 모두 통과.
+
+## 2. 실제 실행 (서버 + Chromium)
+| 항목 | 결과 |
+|---|---|
+| 6개 메뉴 로딩 (Executive Dashboard, **Facility Intelligence**, Investment Planning, Engineering Review, Project Management, Facility Lifecycle) | 6/6 PASS, 화면 예외 0, JS 오류 0, 화면에 옛 이름(Facility Portfolio/Overview) 0건 |
+| 입력 → 서버 재시작 → 유지 (SQLite, PC·모바일) | 사업장 등록/수정/삭제, CAPEX 1,980, 대안 A/B/C — PASS |
+| `.env` 만으로 PostgreSQL 사용 (새 복제 폴더) | 입력 → 재시작 → 유지 PASS, DB 직접 조회로 저장 확인 |
+| 기존 DB 호환 (변경 전 코드로 만든 SQLite, 27개 테이블·297행) | 새 코드로 열면 `app_settings` 1개만 추가, 기존 데이터 해시 동일 |
+
+## 3. PostgreSQL 점검
+| 항목 | 결과 |
+|---|---|
+| 환경변수 인식 | 없음 → SQLite / `DATABASE_URL` → PostgreSQL / `FIC_DATABASE_URL` → PostgreSQL (둘 다 있으면 `FIC_DATABASE_URL` 우선) |
+| 연결 · 테이블 초기화 | 비밀번호 인증 계정으로 연결, 28개 테이블 + 기준코드 생성. 재실행해도 중복 생성·삭제 없음 |
+| 저장 → 재조회 · 재시작 후 유지 | 새 프로세스에서 재조회 PASS |
+| 실패 메시지 | 비밀번호 오류 / DB 없음 / 포트 거부 / 호스트 오류 / URL 형식 오류 → 각각 "원인 추정" 안내 + 비밀번호 `****` 가림. SQLite 로 몰래 바뀌지 않고 멈춤 |
+| SQLite fallback | URL 이 비어 있으면 SQLite 사용 (유지) |
+| **미지원** | SQLite ↔ PostgreSQL **자동 이전·동기화 없음.** 수동 1회 복사 도구(`python -m database.migrate_to_postgres`, SQLite→PostgreSQL 한 방향)만 제공 |
+
+## 4. Windows — 미검증 (사용자 확인 필요)
+이 세션에는 Windows PC 가 연결되어 있지 않아 **아래 항목은 실행하지 않았습니다.** 통과로 보지 마세요.
+대신 확인한 것: `.bat` 는 ASCII·CRLF, `run_windows.bat` 의 Streamlit 실행 옵션은 Linux 에서 그대로 실행해 localhost 전용·첫 실행 이메일 질문 없음 확인, `requirements.txt` 새 가상환경 설치 성공.
+
+직접 확인할 체크리스트:
+- [ ] `setup_windows.bat` — Python 버전 표시, 설치 완료 메시지 (실패 시 화면 오류 + `setup_log.txt`)
+- [ ] `run_windows.bat` — 몇 초 뒤 브라우저가 http://localhost:8501 로 자동으로 열림
+- [ ] 사이드바 6개 메뉴 이름·이동 (2번째가 Facility Intelligence)
+- [ ] 사업장 1건 등록 → 창에서 Ctrl+C 종료 → `run_windows.bat` 재실행 → 데이터 유지
+- [ ] `setup_windows.bat` 재실행 후에도 데이터·`.env` 유지
+- [ ] (PostgreSQL 사용 시) `.env` 설정 후 사이드바 하단에 `PostgreSQL` 표시
+
+---
+
+# 이전 검증 결과 (2026-12-08, 1차 — 이번 수정 전)
 
 검증 환경: Linux 클라우드 컨테이너, Python 3.13, Streamlit 1.68, PostgreSQL 16, Chromium (Playwright).
 **Windows PC 에서는 실행하지 않았습니다** (아래 1·2번 참고).
