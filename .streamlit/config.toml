@@ -1,0 +1,46 @@
+[server]
+enableStaticServing = true
+
+[client]
+showSidebarNavigation = false
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#1D4F91"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F5F8"
+textColor = "#16202E"
+font = "Pretendard, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif"
+headingFont = "Pretendard, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif"
+codeFont = "'JetBrains Mono', Consolas, monospace"
+baseRadius = "2px"
+borderColor = "#D8DDE5"
+showWidgetBorder = true
+baseFontSize = 14
+
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/fonts/Pretendard-Regular.woff2"
+weight = 400
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/fonts/Pretendard-Medium.woff2"
+weight = 500
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/fonts/Pretendard-SemiBold.woff2"
+weight = 600
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/fonts/Pretendard-Bold.woff2"
+weight = 700
+
+[theme.sidebar]
+backgroundColor = "#0F1B2D"
+secondaryBackgroundColor = "#17263D"
+textColor = "#C9D2DF"
+borderColor = "#22344F"

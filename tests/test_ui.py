@@ -1,0 +1,91 @@
+"""End-to-end UI checks with Streamlit AppTest against a temporary DB."""
+import os
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from database import db, seed_data
+
+APP = os.path.join(os.path.dirname(__file__), "..", "app.py")
+
+
+@pytest.fixture
+def app(dbpath, monkeypatch):
+    monkeypatch.setenv("FIC_DB_PATH", str(dbpath))
+    seed_data.seed(dbpath)
+    return dbpath
+
+
+def run(page=None):
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.run()
+    if page:
+        at.switch_page(page)
+        at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_dashboard_renders(app):
+    at = run()
+    html = " ".join(m.body for m in at.markdown)
+    assert "Total CAPEX" in html and "Forecast Final Cost" in html
+
+
+@pytest.mark.parametrize("page", ["pages/02_facility_portfolio.py", "pages/03_investment_planning.py",
+                                  "pages/04_engineering_review.py", "pages/05_project_management.py",
+                                  "pages/06_facility_lifecycle.py"])
+def test_all_pages_render(app, page):
+    run(page)
+
+
+def test_register_site_via_ui(app):
+    at = run("pages/02_facility_portfolio.py")
+    at.text_input[0].input("Austin Semiconductor Fab")   # first form on page = new_site tab
+    at.text_input[1].input("USA")
+    at.text_input[2].input("Austin")
+    submit = [b for b in at.button if b.label == "저장"][0]
+    submit.click()
+    at.run()
+    assert not at.exception
+    s = db.list_sites(app)
+    assert "Austin Semiconductor Fab" in s.name.tolist()
+    assert s[s.name == "Austin Semiconductor Fab"].is_demo.iloc[0] == 0
+
+
+def test_invalid_site_shows_error(app):
+    at = run("pages/02_facility_portfolio.py")
+    [b for b in at.button if b.label == "저장"][0].click()   # empty name/country
+    at.run()
+    assert any("필수" in e.value for e in at.error)
+
+
+def test_investment_detail_and_alternatives(app):
+    at = run("pages/03_investment_planning.py")
+    assert any("종합평가 1순위" in s.value for s in at.success)
+
+
+def test_edit_site_via_ui(app):
+    at = run("pages/02_facility_portfolio.py")
+    # edit tab form: inputs after the 3 text inputs of the new-site form
+    name_inputs = [t for t in at.text_input if t.label == "사업장명 *"]
+    target = name_inputs[1]
+    old = target.value
+    target.input(old + " (Rev.1)")
+    [b for b in at.button if b.label == "저장"][1].click()
+    at.run()
+    assert not at.exception
+    assert old + " (Rev.1)" in db.list_sites(app).name.tolist()
+
+
+def test_register_project_via_ui(app):
+    at = run("pages/03_investment_planning.py")
+    [t for t in at.text_input if t.label == "투자사업명 *"][0].input("Compressed Air Upgrade")
+    [n for n in at.number_input if n.label == "승인예산"][0].set_value(2500.0)
+    [b for b in at.button if b.label == "저장"][0].click()
+    at.run()
+    assert not at.exception
+    p = db.list_projects(app)
+    row = p[p.name == "Compressed Air Upgrade"].iloc[0]
+    assert row.approved_budget == 2500 and row.site_name
+    assert row.contract_amount != row.contract_amount   # left blank → NULL, not 0

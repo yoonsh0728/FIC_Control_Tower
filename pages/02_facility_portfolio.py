@@ -1,0 +1,138 @@
+import pandas as pd
+import streamlit as st
+
+from components.tables import numfmt
+
+import config
+from components.forms import site_form
+from components.kpi_cards import fmt_money, kpi_row
+from components.sidebar import demo_tag, page_header, section, setup_page
+from database import db
+from services.capex_calculator import calculate_capex
+from services.portfolio_metrics import project_controls
+
+setup_page("Facility Portfolio")
+page_header("Facility Portfolio", "국내외 사업장 및 시설 정보 통합 관리", "MODULE 02")
+
+if msg := st.session_state.pop("flash", None):
+    st.success(msg)
+
+sites = db.list_sites()
+tab_list, tab_new, tab_edit, tab_types = st.tabs(["사업장 현황", "신규 등록", "수정 · 삭제", "분류 관리"])
+
+with tab_list:
+    if sites.empty:
+        st.info("등록된 사업장이 없습니다.")
+    else:
+        f1, f2, f3 = st.columns(3)
+        fc = f1.multiselect("국가", sorted(sites.country.unique()))
+        fi = f2.multiselect("산업", sorted(sites.industry.dropna().unique()))
+        ft = f3.multiselect("시설 유형", sorted(sites.facility_type.dropna().unique()))
+        mask = pd.Series(True, index=sites.index)
+        for col, chosen in [("country", fc), ("industry", fi), ("facility_type", ft)]:
+            if chosen:
+                mask &= sites[col].isin(chosen)
+        view = sites[mask]
+        view = view.assign(구분=view.is_demo.map({1: "DEMO", 0: "사용자"}))
+        st.dataframe(view[["구분", "name", "country", "city", "industry", "facility_type", "gfa_m2", "completion_year",
+                           "status", "aging_score", "project_count"]].rename(columns={
+            "name": "사업장명", "country": "국가", "city": "도시", "industry": "산업", "facility_type": "시설유형",
+            "gfa_m2": "연면적(m²)", "completion_year": "준공연도", "status": "운영상태", "aging_score": "노후도",
+            "project_count": "프로젝트"}), hide_index=True, use_container_width=True, column_config=numfmt())
+
+        section("Site Detail")
+        ids = sites.id.tolist()
+        sel = st.session_state.get("selected_site_id")
+        if sel in ids and st.session_state.get("detail_site") != sel:
+            st.session_state["detail_site"] = sel      # follow navigation / new registration
+        sid = st.selectbox("사업장 상세", ids, format_func=lambda i: sites.set_index("id").name[i], key="detail_site")
+        st.session_state["selected_site_id"] = int(sid)
+        s = db.get_site(int(sid))
+        projs = project_controls(db.list_projects(site_id=int(sid)))
+        cap_items = db.list_capex_items()
+        cap_items = cap_items[cap_items.project_id.isin(projs.id)]
+        cap = calculate_capex(list(zip(cap_items.category, cap_items.amount)), s["gfa_m2"])
+        st.markdown(f"#### {s['name']} {demo_tag(s['is_demo'])}", unsafe_allow_html=True)
+        kpi_row([
+            {"label": "위치", "value": f"{s['country']}", "sub": s["city"] or ""},
+            {"label": "산업 / 시설", "value": s["facility_type"] or "—", "sub": s["industry"] or ""},
+            {"label": "연면적", "value": fmt_money(s["gfa_m2"]), "unit": "m²", "sub": f"대지 {fmt_money(s['site_area_m2'])} m²"},
+            {"label": "준공 / 노후도", "value": f"{s['completion_year'] or '—'}", "sub": f"노후도 {s['aging_score']}/5 · {s['status']}"},
+            {"label": "관련 투자 CAPEX", "value": fmt_money(cap.total), "unit": config.MONEY_UNIT, "sub": f"{len(projs)}개 프로젝트"},
+        ])
+        c1, c2, c3 = st.columns(3)
+        for col, lab, key in [(c1, "기존 주요 설비", "existing_equipment"), (c2, "기존 유틸리티 공급능력", "utility_capacity"),
+                              (c3, "증축 및 투자계획", "expansion_plan")]:
+            col.markdown(f'<div class="field-l">{lab}</div><div class="field-v">{s[key] or "—"}</div>', unsafe_allow_html=True)
+        section("Related Investment Projects")
+        if projs.empty:
+            st.caption("연결된 프로젝트 없음")
+        else:
+            st.dataframe(projs[["name", "investment_type", "review_status", "capex_total", "approved_budget",
+                                "forecast_final_cost", "budget_variance", "actual_progress"]].rename(columns={
+                "name": "투자사업", "investment_type": "유형", "review_status": "상태", "capex_total": "CAPEX",
+                "approved_budget": "승인예산", "forecast_final_cost": "예상준공", "budget_variance": "예산편차",
+                "actual_progress": "실적공정(%)"}), hide_index=True, use_container_width=True, column_config=numfmt())
+            pid = st.selectbox("프로젝트 열기", projs.id, format_func=lambda i: projs.set_index("id").name[i])
+            if st.button("Investment Planning에서 열기"):
+                st.session_state["selected_project_id"] = int(pid)
+                st.switch_page("pages/03_investment_planning.py")
+        en = db.list_energy_costs()
+        en = en[en.site_id == sid]
+        if len(en):
+            section("Energy Cost", config.MONEY_LABEL)
+            st.dataframe(en[["year", "electricity_cost", "lng_cost", "water_cost"]].rename(columns={
+                "year": "연도", "electricity_cost": "전력", "lng_cost": "LNG", "water_cost": "용수"}), hide_index=True)
+        st.caption("설비 자산·운영비·LCC 상세는 Phase 2/3/5 모듈에서 이 사업장과 연결되어 표시됩니다.")
+
+with tab_new:
+    data = site_form("new_site")
+    if data:
+        try:
+            new_id = db.create_site(data)
+            st.session_state["selected_site_id"] = new_id
+            st.session_state["flash"] = f"사업장 '{data['name']}' 이(가) 등록되었습니다. (ID {new_id})"
+            st.rerun()
+        except db.ValidationError as e:
+            st.error(str(e))
+
+with tab_edit:
+    if sites.empty:
+        st.info("수정할 사업장이 없습니다.")
+    else:
+        eid = st.selectbox("수정할 사업장", sites.id, format_func=lambda i: sites.set_index("id").name[i], key="edit_site")
+        s = db.get_site(int(eid))
+        data = site_form(f"edit_site_{eid}", s)
+        if data:
+            try:
+                db.update_site(int(eid), data)
+                st.session_state["flash"] = f"사업장 '{data['name']}' 이(가) 수정되었습니다."
+                st.rerun()
+            except db.ValidationError as e:
+                st.error(str(e))
+        section("Delete Site", "연결된 프로젝트가 있으면 삭제할 수 없습니다")
+        confirm = st.checkbox(f"'{s['name']}' 삭제를 확인합니다", key=f"confirm_del_{eid}")
+        if st.button("삭제", disabled=not confirm, key=f"del_site_{eid}"):
+            try:
+                db.delete_site(int(eid))
+                st.session_state.pop("selected_site_id", None)
+                st.session_state["flash"] = f"사업장 '{s['name']}' 이(가) 삭제되었습니다."
+                st.rerun()
+            except db.ValidationError as e:
+                st.error(str(e))
+
+with tab_types:
+    c1, c2 = st.columns(2)
+    for col, table, label in [(c1, "industries", "산업 분류"), (c2, "facility_types", "시설 유형")]:
+        with col:
+            section(label)
+            st.dataframe(db.list_lookup(table)[["name"]], hide_index=True, use_container_width=True, height=260)
+            with st.form(f"add_{table}", clear_on_submit=True):
+                nm = st.text_input(f"새 {label}")
+                if st.form_submit_button("추가"):
+                    try:
+                        db.add_lookup(table, nm)
+                        st.session_state["flash"] = f"{label} '{nm}' 추가됨"
+                        st.rerun()
+                    except db.ValidationError as e:
+                        st.error(str(e))
