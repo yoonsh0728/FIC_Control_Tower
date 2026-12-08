@@ -17,7 +17,7 @@
 | 5 | 투자사업 등록 · CAPEX 자동 계산 | 실제 실행 (PC·모바일) + pytest | 건축 1,000 + 기계 800 + 예비비 180 → 총 1,980 백만원, 예비비율 10.0% (180/1,800), 연면적당 198,000 원/m² (1,980백만원 / 10,000m²) — 화면값 = 손계산 |
 | 6 | 투자 대안 A/B/C 비교 | 실제 실행 (PC·모바일) + pytest | 1순위 C안 (종합점수 76.6). 서비스 함수로 별도 계산: C안 증분 NPV +303.5, 증분 회수기간 9.0년 (=1,980/220) — 화면과 일치 |
 | 7 | 종료 후 재실행 시 데이터 유지 | 실제 실행 | 서버 프로세스 종료 → 재기동 → 등록·수정 유지, 삭제분 없음, CAPEX 1,980, 대안 A/B/C 유지. SQLite (PC·모바일) / PostgreSQL (모바일 입력 → 재시작 → PC 확인) 모두 PASS |
-| 8 | 전체 pytest | 자동 테스트 | SQLite: **120 passed, 4 skipped** / PostgreSQL: **120 passed, 4 skipped** (skip = 반대쪽 DB 전용 테스트). 새로 복제한 폴더 + 새 가상환경에서도 동일 |
+| 8 | 전체 pytest | 자동 테스트 | SQLite: **120 passed, 4 skipped** / PostgreSQL: **120 passed, 4 skipped** (skip = 반대쪽 DB 전용 테스트). 새로 복제한 폴더 + 새 가상환경에서도 동일. 최소 지원 버전(Streamlit 1.46 · pandas 2.2 · plotly 5.24 · psycopg 3.2.2)에서도 양쪽 120 passed |
 | 9 | API Key 없을 때 | 실제 실행 + pytest | API Key 없는 상태에서 AI 패널은 "AI 기능 꺼짐" 안내만 표시, 나머지 6개 메뉴·입력·계산 정상 (위 3~7번이 모두 Key 없이 실행됨) |
 | 10 | GitHub · Streamlit Cloud 준비 | 점검 + 실제 실행 | Git 추적 파일에 DB·secrets·키 없음. `requirements.txt` 로 새 가상환경 설치 성공. `.streamlit/secrets.toml` 로 `FIC_DATABASE_URL`·`FIC_AUTO_DEMO` 지정 시 PostgreSQL 연결·DEMO 자동 로드 확인. **실제 GitHub push / Cloud 배포는 미실행** (이 세션에 GitHub 권한 없음) |
 
