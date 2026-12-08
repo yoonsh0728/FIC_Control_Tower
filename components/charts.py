@@ -19,7 +19,7 @@ def style(fig: go.Figure, height=320, title: str | None = None) -> go.Figure:
         legend=dict(orientation="h", y=-0.18, x=0, font=dict(size=11), title_text=""),
         bargap=0.35)
     fig.update_xaxes(gridcolor="#EEF1F5", linecolor=config.RULE, zeroline=False, ticks="", title_font=dict(size=11))
-    fig.update_yaxes(gridcolor="#EEF1F5", linecolor=config.RULE, zeroline=False, ticks="", title_font=dict(size=11))
+    fig.update_yaxes(gridcolor="#EEF1F5", linecolor=config.RULE, zeroline=False, ticks="", title_font=dict(size=11), automargin=True)
     return fig
 
 

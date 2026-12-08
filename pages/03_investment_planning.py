@@ -18,8 +18,10 @@ from services.portfolio_metrics import project_controls
 
 setup_page("Investment Planning")
 page_header("Investment Planning", "투자 필요성, CAPEX, 투자 대안 비교 및 우선순위 판단", "MODULE 03")
+# fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
+_flash = st.empty()
 if msg := st.session_state.pop("flash", None):
-    st.success(msg)
+    _flash.success(msg)
 
 sites, projects = db.list_sites(), db.list_projects()
 if sites.empty:

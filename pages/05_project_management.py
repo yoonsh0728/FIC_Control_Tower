@@ -19,8 +19,10 @@ from services import project_control as pcx
 C = config
 setup_page("Project Management")
 page_header("Project Management", "발주·계약, 설계변경 투자비 영향, 일정·마일스톤, EVM 원가·공정 관리, 리스크, 의사결정, 월간 보고", "MODULE 05")
+# fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
+_flash = st.empty()
 if msg := st.session_state.pop("flash", None):
-    st.success(msg)
+    _flash.success(msg)
 
 MONEY = st.column_config.NumberColumn(format="localized")
 

@@ -86,6 +86,45 @@ div.st-key-card, [class*="st-key-card"] {{ background:#fff; border:1px solid {C.
 @media (max-width: 760px) {{ .kcards {{ grid-template-columns: repeat(2, minmax(0,1fr)) !important; }}
   .block-container {{ padding: 1rem .8rem 2rem .8rem; }} .ph h1 {{ font-size:22px; }} }}
 
+/* ---------- mobile / touch (PC layout above 760px is unchanged) ---------- */
+@media (max-width: 760px) {{
+  /* collapsible menu: the sidebar opens from a clear "메뉴" button pinned top-left */
+  [data-testid="stExpandSidebarButton"] {{ position:fixed !important; top:10px; left:10px; z-index:1000; width:auto !important;
+    height:44px !important; min-width:44px; padding:0 14px 0 10px !important; border-radius:10px !important;
+    background:{C.NAVY} !important; color:#fff !important; box-shadow:0 2px 8px rgba(14,37,71,.25); display:flex; align-items:center; gap:6px; }}
+  [data-testid="stExpandSidebarButton"] svg, [data-testid="stExpandSidebarButton"] span {{ display:none !important; }}
+  [data-testid="stExpandSidebarButton"]::after {{ content:"☰  메뉴"; white-space:pre; font-size:15px; font-weight:600; color:#fff; }}
+  [data-testid="stSidebarCollapseButton"] button {{ min-width:44px; min-height:44px; }}
+  [data-testid="stSidebar"] [data-testid="stPageLink"] a {{ min-height:46px; display:flex; align-items:center; }}
+  .block-container {{ padding: 64px .75rem 2.5rem .75rem !important; }}
+  /* touch-friendly controls: 44px targets, 16px text (stops iOS zoom on focus) */
+  .stApp input, .stApp textarea, .stApp [data-baseweb="select"] div, .stApp [data-baseweb="input"] input {{ font-size:16px !important; }}
+  .stApp [data-baseweb="input"], .stApp [data-baseweb="select"] > div, .stApp [data-baseweb="base-input"] {{ min-height:44px; }}
+  .stApp .stButton button, .stApp .stDownloadButton button, .stApp [data-testid="stFormSubmitButton"] button {{ min-height:44px; padding:8px 16px; }}
+  .stApp button[data-testid="stBaseButton-secondary"], .stApp button[data-testid="stBaseButton-primary"],
+  .stApp button[data-testid="stBaseButton-secondaryFormSubmit"], .stApp button[data-testid="stBaseButton-primaryFormSubmit"],
+  .stApp [data-testid="stForm"] button[kind] {{ min-height:44px; }}
+  .stApp [data-testid="stFormSubmitButton"] button {{ width:100%; }}
+  .stApp [data-testid="stNumberInputContainer"], .stApp [data-testid="stNumberInputContainer"] input {{ min-height:44px; }}
+  .stApp [data-testid="stNumberInputStepDown"], .stApp [data-testid="stNumberInputStepUp"] {{ min-height:44px; min-width:40px; }}
+  .stApp [data-testid="stTextInputRootElement"], .stApp [data-testid="stTextInputRootElement"] input {{ min-height:44px; }}
+  .stApp [data-testid="stSelectbox"] [data-baseweb="select"] > div {{ min-height:44px; }}
+  .stApp [data-testid="stDateInput"] input {{ min-height:44px; }}
+  .stApp [role="tab"] {{ min-height:44px; padding:0 12px; }}
+  .stApp [data-baseweb="tab-list"] {{ overflow-x:auto; scrollbar-width:none; }}
+  .stApp [data-testid="stCheckbox"] label, .stApp [data-testid="stRadio"] label {{ min-height:40px; align-items:center; }}
+  .stApp [data-testid="stNumberInput"] button {{ min-width:40px; }}
+  .stApp [data-testid="stExpander"] summary {{ min-height:44px; }}
+  /* readable charts and tables */
+  .stApp [data-testid="stPlotlyChart"] {{ touch-action: pan-y; }}
+  .stApp [data-testid="stDataFrame"] {{ font-size:13px; }}
+  .stApp [data-testid="stMarkdownContainer"] table {{ display:block; overflow-x:auto; white-space:nowrap; font-size:13px; }}
+}}
+@media (max-width: 420px) {{
+  .kc .v {{ font-size:20px; }}
+  .kc {{ padding:12px !important; gap:10px !important; }}
+}}
+
 /* ---------- section / misc ---------- */
 .sh {{ font-size:15px; font-weight:700; color:{C.NAVY}; padding:0; margin: 22px 0 10px 0; display:flex; justify-content:space-between; align-items:baseline; }}
 .sh span {{ color:{C.MUTED}; font-weight:400; font-size:12px; }}
@@ -169,6 +208,30 @@ def global_filter() -> dict:
     return {"country": st.session_state.get("gv_country", "All"), "site_id": st.session_state.get("gv_site")}
 
 
+MOBILE_JS = """
+<script>
+// Phones (<=760px): close the slide-in menu after a menu item is tapped, so the chosen page is visible.
+// The listener is installed in the main page (not in this iframe, which is replaced on every page change).
+(function () {
+  const d = window.parent.document;
+  if (d.getElementById("fic-mobile-nav")) return;
+  const s = d.createElement("script");
+  s.id = "fic-mobile-nav";
+  s.textContent = `
+    document.addEventListener("click", function (ev) {
+      const a = ev.target.closest('[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]');
+      if (!a || window.innerWidth > 760) return;
+      setTimeout(function () {
+        const btn = document.querySelector('[data-testid="stSidebarCollapseButton"] button');
+        if (btn) btn.click();
+      }, 200);
+    }, true);`;
+  d.head.appendChild(s);
+})();
+</script>
+"""
+
+
 def render_sidebar():
     st.markdown(CSS, unsafe_allow_html=True)
     with st.sidebar:
@@ -212,6 +275,8 @@ def render_sidebar():
                     '<div class="ur">Facility Investment · Owner</div></div></div>'
                     f'<div class="side-foot">v0.8 · {"PostgreSQL" if db.backend() == "postgresql" else "SQLite"}<br>단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
                     unsafe_allow_html=True)
+        import streamlit.components.v1 as components
+        components.html(MOBILE_JS, height=0)
 
 
 def data_backup_panel():

@@ -14,8 +14,10 @@ from services import utility_calculator as uc
 
 setup_page("Engineering Review")
 page_header("Engineering Review", "유틸리티 수요·공급능력, 설비 투자 적정성, 설계 대안에 대한 발주처 기술검토", "MODULE 04")
+# fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
+_flash = st.empty()
 if msg := st.session_state.pop("flash", None):
-    st.success(msg)
+    _flash.success(msg)
 st.markdown('<div class="note">본 검토는 개략 검토용입니다. 실제 설계는 부하 정의, 제조사 데이터, 피크부하, 시스템 손실, 운전조건을 반영해야 하며 '
             '설계 승인·법정 검토를 대체하지 않습니다.</div>', unsafe_allow_html=True)
 

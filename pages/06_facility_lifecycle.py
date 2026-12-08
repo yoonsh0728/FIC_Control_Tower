@@ -19,8 +19,10 @@ from services import lifecycle_service as ls
 C = config
 setup_page("Facility Lifecycle")
 page_header("Facility Lifecycle", "준공 이후 자산 상태·잔존수명, 장기 교체계획, 운영·유지관리비, 에너지 관리, LCC 기반 교체 의사결정", "MODULE 06")
+# fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
+_flash = st.empty()
 if msg := st.session_state.pop("flash", None):
-    st.success(msg)
+    _flash.success(msg)
 
 MONEY = st.column_config.NumberColumn(format="localized")
 CY = date.today().year
@@ -89,7 +91,7 @@ with tab_a:
                 fig.add_scatter(x=un.year, y=[0] * len(un), mode="markers", name="비용 미산정 포함",
                                 marker=dict(symbol="triangle-up", size=12, color=C.WARNING))
             fig.update_layout(yaxis=dict(title="₩M"), yaxis2=dict(overlaying="y", side="right", showgrid=False, title="누적 ₩M", rangemode="tozero"),
-                              legend=dict(orientation="h", y=1.14, x=0), xaxis=dict(dtick=1))
+                              legend=dict(orientation="h", y=1.14, x=0), xaxis=dict(dtick=1, tickformat="d", tickangle=-45))
             st.plotly_chart(style(fig, 320, ""), use_container_width=True, config={"displayModeBar": False})
         with g2, st.container(key="card_matrix"):
             card_header("Asset Risk Map", "잔존수명 × 상태·중요도 (원 크기 = 교체비)")

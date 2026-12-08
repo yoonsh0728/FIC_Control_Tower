@@ -14,8 +14,10 @@ from services.portfolio_metrics import project_controls
 setup_page("Facility Portfolio")
 page_header("Facility Portfolio", "국내외 사업장 및 시설 정보 통합 관리", "MODULE 02")
 
+# fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
+_flash = st.empty()
 if msg := st.session_state.pop("flash", None):
-    st.success(msg)
+    _flash.success(msg)
 
 sites = db.list_sites()
 tab_list, tab_global, tab_new, tab_edit, tab_types = st.tabs(["사업장 현황", "Global 비교 · 통화", "신규 등록", "수정 · 삭제", "분류 관리"])

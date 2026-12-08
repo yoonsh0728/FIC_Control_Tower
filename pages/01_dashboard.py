@@ -100,7 +100,8 @@ with a1, st.container(key="card_trend"):
                             line=dict(color="#98A2B3", width=1.8, dash="dot"), hovertemplate="%{x}<br>누적 계획 ₩%{y:,.0f}M<extra></extra>")
         fig.update_layout(barmode="group", yaxis=dict(title="₩ Million / month"),
                           yaxis2=dict(overlaying="y", side="right", showgrid=False, title="Cumulative"),
-                          legend=dict(orientation="h", y=1.14, x=0))
+                          legend=dict(orientation="h", y=1.14, x=0),
+                          xaxis=dict(tickformat="%b %y", nticks=6, tickangle=0))
         st.plotly_chart(style(fig, 300, ""), use_container_width=True, config={"displayModeBar": False})
         inper = m[m.month <= last_act] if last_act else m.iloc[0:0]
         st.markdown(f'<div class="note">표시 기간 실적 {krw(inper.amount.sum())} · 계획 {krw(inper.planned_amount.sum())} (최종 실적월 {last_act or "—"}까지)'
