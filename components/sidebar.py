@@ -1,11 +1,12 @@
 """Application shell: design tokens (CSS), sidebar navigation, global view filter, page header."""
 from datetime import date, datetime
+from pathlib import Path
 
 import streamlit as st
 
 import config
 from components.icons import icon
-from database import db, seed_data
+from database import db, export_data, seed_data
 
 C = config
 CSS = f"""
@@ -139,10 +140,16 @@ def setup_page(title: str):
     st.set_page_config(page_title=f"{title} | {config.APP_TITLE}", page_icon=":material/domain:", layout="wide",
                        initial_sidebar_state="auto")
     db.init_db()   # idempotent; never resets user data
-    if config.IN_BROWSER and not st.session_state.get("_browser_seeded"):
-        # web demo: load DEMO data only into an empty database (existing browser data is never touched)
-        if db.list_sites().empty:
+    if (config.IN_BROWSER or config.AUTO_DEMO) and not st.session_state.get("_browser_seeded"):
+        # load DEMO data only once, into an empty database (existing data is never touched); the marker file
+        # keeps it from coming back after the user deletes the demo data on purpose
+        marker = Path(config.DB_PATH).with_suffix(".demo_seeded")
+        if db.list_sites().empty and not marker.exists():
             seed_data.seed()
+            try:
+                marker.write_text("auto demo seeded\n", encoding="utf-8")
+            except OSError:
+                pass
         st.session_state["_browser_seeded"] = True
     render_sidebar()
 
@@ -188,10 +195,44 @@ def render_sidebar():
                 seed_data.seed()
                 st.rerun()
 
+        with st.expander("데이터 백업 · 복원", expanded=False):
+            data_backup_panel()
+
         st.markdown('<div class="user-box"><div class="av">DU</div><div><div class="un">DEMO USER</div>'
                     '<div class="ur">Facility Investment · Owner</div></div></div>'
-                    f'<div class="side-foot">v0.6 · Phase 6 · SQLite<br>단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
+                    f'<div class="side-foot">v0.7 · SQLite<br>단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
                     unsafe_allow_html=True)
+
+
+def data_backup_panel():
+    """Download / restore the whole SQLite DB, and CSV export for PostgreSQL migration."""
+    stamp = datetime.now().strftime("%Y%m%d_%H%M")
+    st.caption("Streamlit Cloud 등 서버가 재시작되면 파일이 초기화될 수 있습니다. 입력 후 DB 백업 파일을 내려받아 두세요.")
+    if st.button("백업 파일 만들기", key="bk_make", use_container_width=True):
+        st.session_state["_bk_bytes"] = db.backup_bytes()
+        st.session_state["_bk_name"] = f"fic_control_tower_{stamp}.db"
+    if st.session_state.get("_bk_bytes"):
+        st.download_button("DB 백업 다운로드 (.db)", st.session_state["_bk_bytes"], st.session_state["_bk_name"],
+                           mime="application/octet-stream", key="bk_dl", use_container_width=True)
+    if st.button("CSV 내보내기 만들기", key="csv_make", use_container_width=True):
+        st.session_state["_csv_bytes"] = export_data.export_zip_bytes()
+        st.session_state["_csv_name"] = f"fic_export_csv_{stamp}.zip"
+    if st.session_state.get("_csv_bytes"):
+        st.download_button("전체 테이블 CSV (.zip)", st.session_state["_csv_bytes"], st.session_state["_csv_name"],
+                           mime="application/zip", key="csv_dl", use_container_width=True)
+    up = st.file_uploader("백업 복원 (.db)", type=["db", "sqlite", "sqlite3"], key="bk_up")
+    if up is not None:
+        st.warning("복원하면 현재 데이터가 백업 파일 내용으로 바뀝니다. 현재 DB는 data/backups/ 에 자동 보관됩니다.")
+        if st.button("복원 실행", key="bk_restore", type="primary", use_container_width=True):
+            try:
+                safety = db.restore_from_bytes(up.getvalue())
+            except ValueError as e:
+                st.error(str(e))
+            else:
+                for k in ("_bk_bytes", "_csv_bytes"):
+                    st.session_state.pop(k, None)
+                st.success(f"복원 완료. 이전 DB 보관: {safety.name}")
+                st.rerun()
 
 
 def data_as_of() -> str:

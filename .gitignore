@@ -1,7 +1,22 @@
+# Python
 __pycache__/
+*.pyc
 .pytest_cache/
+.venv/
+venv/
+
+# Runtime data (user data is never committed)
 data/*.db
+data/*.db-journal
+data/*.demo_seeded
+data/backups/
 generated_reports/*.xlsx
 uploads/*
 !uploads/.gitkeep
 !generated_reports/.gitkeep
+!data/.gitkeep
+export/
+
+# Secrets
+.streamlit/secrets.toml
+.env

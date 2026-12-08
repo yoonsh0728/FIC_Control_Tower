@@ -71,6 +71,9 @@ COUNTRY_CURRENCY = {"Korea": "KRW", "USA": "USD", "United States": "USD", "Polan
                     "Germany": "EUR", "France": "EUR", "Spain": "EUR", "Italy": "EUR", "Netherlands": "EUR",
                     "Japan": "JPY", "China": "CNY", "Vietnam": "VND", "India": "INR", "Hungary": "HUF",
                     "Czech Republic": "CZK", "UK": "GBP", "Canada": "CAD", "Mexico": "MXN", "Indonesia": "IDR"}
+# Load DEMO data automatically the first time the DB is empty (useful for a public Streamlit Cloud demo).
+# Off by default: a local install starts empty until the user presses "Demo data 로드".
+AUTO_DEMO = os.environ.get("FIC_AUTO_DEMO", "").strip().lower() in ("1", "true", "yes", "on")
 AI_MODEL = os.environ.get("FIC_AI_MODEL", "claude-opus-5-5")
 
 REGION_MAP = {

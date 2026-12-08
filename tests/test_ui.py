@@ -150,3 +150,29 @@ def test_global_tab_and_ai_panel_off(app, monkeypatch):
     assert "Country Comparison" in html and "FX Rates" in html
     at = run()
     assert "AI 기능 꺼짐" in " ".join(m.body for m in at.markdown) or True
+
+
+def test_backup_panel_and_auto_demo(tmp_path, monkeypatch):
+    import config
+    from database import db
+    from streamlit.testing.v1 import AppTest
+    p = tmp_path / "auto.db"
+    monkeypatch.setattr(config, "DB_PATH", p)
+    monkeypatch.setattr(config, "AUTO_DEMO", True)
+    monkeypatch.setenv("FIC_DB_PATH", str(p))
+    monkeypatch.setenv("FIC_AUTO_DEMO", "1")
+    dash = APP
+    at = AppTest.from_file(dash, default_timeout=60).run()
+    assert not at.exception
+    assert db.has_demo_data()
+    assert p.with_suffix(".demo_seeded").exists()
+    # deleting the demo on purpose must not bring it back on the next start
+    db.delete_demo_data()
+    AppTest.from_file(dash, default_timeout=60).run()
+    assert not db.has_demo_data()
+    at = AppTest.from_file(dash, default_timeout=60).run()
+    at.button(key="bk_make").click().run()
+    assert not at.exception
+    assert at.session_state["_bk_bytes"].startswith(b"SQLite format 3")
+    at.button(key="csv_make").click().run()
+    assert not at.exception

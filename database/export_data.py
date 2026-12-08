@@ -33,6 +33,20 @@ def export(out_dir: Path, path=None) -> list[Path]:
     return files
 
 
+def export_zip_bytes(path=None) -> bytes:
+    """All tables as CSV files inside one ZIP (for download from the app)."""
+    import io
+    import tempfile
+    import zipfile
+    buf = io.BytesIO()
+    with tempfile.TemporaryDirectory() as td:
+        files = export(Path(td), path)
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for i, f in enumerate(files, 1):
+                z.write(f, f"{i:02d}_{f.name}")
+    return buf.getvalue()
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "export")
     for f in export(out):

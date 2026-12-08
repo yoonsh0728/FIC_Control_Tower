@@ -1063,3 +1063,77 @@ def delete_fx_rate(currency, path=None):
 
 def list_fx_rates(path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM fx_rates ORDER BY currency", path=path)
+
+
+# =========================================================== Backup / restore (data persistence)
+REQUIRED_TABLES = {"sites", "projects", "capex_items"}
+
+
+def backup_bytes(path=None) -> bytes:
+    """Consistent snapshot of the whole SQLite DB (sqlite3 backup API, safe while the app runs)."""
+    import tempfile
+    src = _db_path(path)
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td) / "backup.db"
+        with get_conn(src) as s:
+            dst = sqlite3.connect(tmp)
+            try:
+                s.backup(dst)
+            finally:
+                dst.close()
+        return tmp.read_bytes()
+
+
+def validate_backup(data: bytes) -> list[str]:
+    """Return the problems found in an uploaded DB file (empty list = OK)."""
+    import tempfile
+    if not data.startswith(b"SQLite format 3\x00"):
+        return ["SQLite 데이터베이스 파일이 아닙니다."]
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td) / "check.db"
+        tmp.write_bytes(data)
+        conn = sqlite3.connect(tmp)
+        try:
+            if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                return ["파일이 손상되었습니다 (integrity_check 실패)."]
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+    missing = REQUIRED_TABLES - tables
+    return [f"FIC Control Tower DB가 아닙니다 (테이블 없음: {', '.join(sorted(missing))})."] if missing else []
+
+
+def restore_from_bytes(data: bytes, path=None) -> Path:
+    """Replace the DB with an uploaded backup. The current DB is first saved to data/backups/.
+
+    Returns the path of the safety copy. Raises ValueError if the file is not a valid FIC DB.
+    The schema is then upgraded in place (init_db), so older backups gain new tables without losing rows.
+    """
+    from datetime import datetime
+    problems = validate_backup(data)
+    if problems:
+        raise ValueError(" ".join(problems))
+    target = _db_path(path)
+    bdir = target.parent / "backups"
+    bdir.mkdir(parents=True, exist_ok=True)
+    safety = bdir / f"before_restore_{datetime.now():%Y%m%d_%H%M%S}.db"
+    if target.exists():
+        safety.write_bytes(backup_bytes(target))
+    tmp = target.with_suffix(".restore_tmp")
+    tmp.write_bytes(data)
+    src = sqlite3.connect(tmp)
+    try:
+        with get_conn(target) as dst:
+            src.backup(dst)
+    finally:
+        src.close()
+        tmp.unlink(missing_ok=True)
+    init_db(target)
+    return safety
+
+
+def table_counts(path=None) -> dict[str, int]:
+    with get_conn(path) as conn:
+        names = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name<>'sqlite_sequence' ORDER BY name")]
+        return {n: conn.execute(f"SELECT COUNT(*) FROM {n}").fetchone()[0] for n in names}
