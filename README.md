@@ -87,6 +87,9 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 | `ANTHROPIC_API_KEY` | (없음) | AI Assistant. 없으면 AI 패널만 꺼지고 나머지 기능은 정상 |
 | `FIC_AI_MODEL` | `claude-opus-5-5` | AI 모델 |
 
+## 테스트 결과
+최종 검증 결과와 실행/미실행 구분: [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)
+
 ## 문제 해결
 - `'streamlit' is not recognized` → `run_windows.bat` 을 쓰거나 `.venv\Scripts\python.exe -m streamlit run app.py` 로 실행
 - 포트 사용 중 → `python -m streamlit run app.py --server.port 8502`
