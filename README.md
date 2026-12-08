@@ -7,16 +7,86 @@
 발주처(Owner) 관점에서 **투자 의사결정 → 기술검토 → 프로젝트 통제 → 시설 운영**을 다루는 범용(산업 비종속) 플랫폼입니다.
 시공사 현장관리 기능(Shop drawing, 물량, 작업일보, 자재반입 등)은 의도적으로 범위에서 제외했습니다.
 
-## 실행
-```bash
-pip install -r requirements.txt
-python -m database.seed_data          # (선택) DEMO DATA 로드 — 앱 실행과 분리됨
-streamlit run app.py
-python -m pytest -q tests             # 테스트
+## 빠른 시작
+
+### Windows (권장 순서)
+1. **Python 3.11 ~ 3.13** 설치: https://www.python.org/downloads/ (설치 화면에서 *Add python.exe to PATH* 체크)
+2. ZIP 압축을 풀고 폴더를 엽니다 (경로에 한글이 있어도 동작하지만, `C:\FIC_Control_Tower` 처럼 짧은 경로를 권장).
+3. `setup_windows.bat` 더블클릭 → `.venv` 가상환경 생성 + 패키지 설치 (최초 1회, 1~3분)
+4. `run_windows.bat` 더블클릭 → 브라우저에서 **http://localhost:8501** 이 열립니다. 종료는 창에서 `Ctrl+C`.
+5. (선택) `test_windows.bat` → 자동 테스트 실행
+
+명령 프롬프트(PowerShell)로 직접 실행할 경우:
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m streamlit run app.py
 ```
-- DB: `data/fic_control_tower.db` (환경변수 `FIC_DB_PATH` 로 변경 가능)
-- `init_db()` 는 멱등이며 **사용자 데이터를 초기화하지 않습니다**. DEMO DATA는 `is_demo=1` 로 구분되며 `--reset` / 사이드바에서 DEMO만 삭제·재로드할 수 있습니다.
+
+### macOS / Linux
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선택)
+```
+
+### 처음 실행하면
+- DB는 **비어 있는 상태**로 시작합니다. 둘러보려면 사이드바 **Demo data → Demo data 로드** (모든 샘플은 `[DEMO]` 표시, `is_demo=1`).
+- 실제 데이터를 입력한 뒤 **Demo data 삭제**를 누르면 DEMO 행만 지워지고 사용자 데이터는 그대로 남습니다.
 - 금액 단위: **백만원 (KRW million)**
+
+## 데이터 저장 · 영속성
+| 항목 | 위치 / 방법 |
+|---|---|
+| 데이터베이스 | `data/fic_control_tower.db` (SQLite 파일 1개). 환경변수 `FIC_DB_PATH` 로 위치 변경 가능 |
+| 스키마 | `database/schema.sql` — 앱 시작 시 `init_db()` 가 **없는 테이블만** 생성 (멱등, 기존 데이터 삭제·초기화 없음) |
+| DEMO / 사용자 구분 | 주요 테이블의 `is_demo` 컬럼 (1 = DEMO). 사용자 입력은 항상 0 |
+| 백업 | 사이드바 **데이터 백업 · 복원 → 백업 파일 만들기 → DB 백업 다운로드** (운영 중에도 일관된 스냅샷) |
+| 복원 | 같은 메뉴에서 `.db` 업로드 → **복원 실행**. 파일 검사(SQLite 여부·무결성·필수 테이블) 후 교체하며, 교체 전 DB는 `data/backups/before_restore_*.db` 로 자동 보관. 구버전 백업도 복원 후 새 테이블이 자동 추가됨 |
+| CSV 내보내기 | 같은 메뉴 **CSV 내보내기** (전체 27개 테이블, FK 순서, UTF-8) 또는 `python -m database.export_data export/` |
+| Excel 보고서 | `generated_reports/` (Git 제외) |
+
+> **Streamlit Community Cloud 주의:** 클라우드 서버의 디스크는 재시작·재배포 시 초기화됩니다. 클라우드에서 실제 데이터를 입력한다면
+> 작업 후 반드시 **DB 백업 다운로드**를 하고, 다시 열었을 때 **복원**하세요. 장기 운영은 PostgreSQL 전환(`docs/POSTGRESQL_MIGRATION.md`)을 권장합니다.
+
+## 배포 (GitHub · Streamlit Community Cloud)
+자세한 순서는 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). 요약:
+1. GitHub에 저장소를 만들고 이 폴더를 push (`data/*.db`, 백업, 보고서, secrets 는 `.gitignore` 로 제외됨)
+2. https://share.streamlit.io → **Create app** → 저장소 / 브랜치 `main` / Main file `app.py` / Python 3.12
+3. (선택) **Advanced settings → Secrets** 에 `.streamlit/secrets.toml.example` 내용 붙여넣기
+   - `FIC_AUTO_DEMO = "1"` : 빈 DB로 처음 열릴 때 DEMO 자동 로드 (공개 데모용)
+   - `ANTHROPIC_API_KEY` : AI Assistant 사용 시에만
+
+## 환경변수 / Secrets
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `FIC_DB_PATH` | `data/fic_control_tower.db` | SQLite 파일 위치 |
+| `FIC_AUTO_DEMO` | (꺼짐) | `1` 이면 DB가 비어 있을 때 최초 1회 DEMO 로드. DEMO를 직접 삭제한 뒤에는 다시 로드하지 않음 |
+| `ANTHROPIC_API_KEY` | (없음) | AI Assistant. 없으면 AI 패널만 꺼지고 나머지 기능은 정상 |
+| `FIC_AI_MODEL` | `claude-opus-5-5` | AI 모델 |
+
+## 문제 해결
+- `'streamlit' is not recognized` → `run_windows.bat` 을 쓰거나 `.venv\Scripts\python.exe -m streamlit run app.py` 로 실행
+- 포트 사용 중 → `python -m streamlit run app.py --server.port 8502`
+- `pip install` 실패 → Python 버전 확인 (3.11~3.13), 회사망이면 프록시 설정 필요
+- 화면이 빈 상태 → 정상입니다. 사이드바 **Demo data 로드** 또는 데이터 입력
+
+## 프로젝트 구조
+```
+app.py                 진입점 (streamlit run app.py)
+config.py              경로·단위·디자인 토큰·환경변수
+pages/                 6개 메뉴 화면 (01_dashboard ~ 06_facility_lifecycle)
+components/            사이드바·KPI·차트·AI 패널 등 UI 부품
+services/              계산 로직 (CAPEX·EVM·LCC·수명주기·환율·AI) — UI/DB 비의존
+database/              schema.sql · db.py(모든 SQL) · seed_data.py(DEMO) · export_data.py(CSV)
+tests/                 pytest 113개 (계산·DB·백업·UI)
+static/fonts/          Pretendard 폰트 (OFL)
+data/                  SQLite DB (Git 제외)
+docs/                  배포·PostgreSQL 전환 가이드, 스크린샷
+.streamlit/            테마(config.toml) · secrets 예시
+web/                   (실험) 브라우저 전용 빌드 — 현재 claude.ai 링크에서는 동작하지 않음. 정식 실행은 위 방법 사용
+```
 
 ## 아키텍처
 ```
