@@ -248,6 +248,9 @@ with c4, st.container(key="card_recent"):
                         f'{" · DEMO" if r.is_demo else ""}</div></div><div class="d">{str(r.ts)[:10]}</div></div>' for r in ru.itertuples())
                 or '<div class="empty">변경 이력 없음</div>', unsafe_allow_html=True)
 
+from components import ai_panel
+ai_panel.render("dash_ai", title="AI Assistant · Executive Q&A")
+
 with st.expander("산출 기준 · Definitions"):
     st.markdown(f"""
 - **Total CAPEX** = Σ 프로젝트별 공종 투자비 · **Forecast Final Cost** = 계약금액 + 계약변경 증감액 + 예상 추가비용 (계약 미체결 프로젝트 제외, 임의 추정 없음)

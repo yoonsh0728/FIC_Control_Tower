@@ -500,6 +500,8 @@ with tabs[7]:
         path = report_generator.export_monthly_report([bundle(i) for i in ids], month)
         st.download_button("다운로드", path.read_bytes(), file_name=path.name, key="dl_monthly")
         st.caption(f"시트: Cover · Narrative · Cost · EVM · Milestones · Changes · Risks · Decisions — {path.name}")
+    from components import ai_panel
+    ai_panel.render("pm_ai", pid, title="AI 월간 보고 코멘트")
 
 with st.expander("산출 기준 · Definitions"):
     st.markdown(f"""

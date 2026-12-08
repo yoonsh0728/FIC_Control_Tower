@@ -306,6 +306,15 @@ def seed_phase5(path=None) -> bool:
     return True
 
 
+def seed_phase6(path=None) -> bool:
+    """DEMO FX rates (fixed illustrative values, not market data). Idempotent."""
+    if not db.has_demo_data(path) or len(db.list_fx_rates(path)):
+        return False
+    for cur, r in [("USD", 1380.0), ("EUR", 1500.0), ("PLN", 350.0), ("SGD", 1030.0)]:
+        db.upsert_fx_rate(cur, r, "2026-12-01", "DEMO 고정값 (시장 환율 아님)", 1, path)
+    return True
+
+
 def seed(path=None, reset: bool = False) -> bool:
     db.init_db(path)
     if reset:
@@ -315,6 +324,7 @@ def seed(path=None, reset: bool = False) -> bool:
         seed_phase3(path)
         seed_phase4(path)
         seed_phase5(path)
+        seed_phase6(path)
         return False
     ind = {r.name: r.id for r in db.list_lookup("industries", path).itertuples()}
     ft = {r.name: r.id for r in db.list_lookup("facility_types", path).itertuples()}
@@ -353,6 +363,7 @@ def seed(path=None, reset: bool = False) -> bool:
     seed_phase3(path)
     seed_phase4(path)
     seed_phase5(path)
+    seed_phase6(path)
     return True
 
 

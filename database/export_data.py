@@ -1,0 +1,39 @@
+"""Export every table to CSV (UTF-8) for migration to PostgreSQL or another backend.
+
+    python -m database.export_data [out_dir]
+
+Tables are written in foreign-key order so they can be loaded with COPY in the same order.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from database import db
+
+ORDER = ["industries", "facility_types", "cost_categories", "equipment_types", "sites", "projects", "capex_items",
+         "investment_alternatives", "risks", "monthly_expenditures", "monthly_plans", "energy_costs", "energy_usage",
+         "utility_reviews", "utility_loads", "equipment_systems", "design_reviews", "design_options", "lcc_studies",
+         "lcc_alternatives", "contracts", "change_orders", "milestones", "decisions", "om_costs", "replacement_plans",
+         "fx_rates"]
+
+
+def export(out_dir: Path, path=None) -> list[Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with db.get_conn(path) as conn:
+        existing = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    missing = existing - set(ORDER) - {"sqlite_sequence"}
+    if missing:
+        raise RuntimeError(f"export ORDER 에 없는 테이블: {sorted(missing)}")
+    files = []
+    for t in ORDER:
+        f = out_dir / f"{t}.csv"
+        db.query_df(f"SELECT * FROM {t}", path=path).to_csv(f, index=False, encoding="utf-8")
+        files.append(f)
+    return files
+
+
+if __name__ == "__main__":
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "export")
+    for f in export(out):
+        print(f)

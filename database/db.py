@@ -370,6 +370,7 @@ def has_demo_data(path=None) -> bool:
 
 def delete_demo_data(path=None) -> None:
     with get_conn(path) as conn:
+        conn.execute("DELETE FROM fx_rates WHERE is_demo=1")
         for t in ("lcc_studies", "design_reviews", "utility_reviews", "om_costs", "energy_usage", "equipment_systems"):
             conn.execute(f"DELETE FROM {t} WHERE is_demo=1")
         conn.execute("DELETE FROM projects WHERE is_demo=1")
@@ -1037,3 +1038,28 @@ def delete_replacement_plan(equipment_id: int, path=None):
 def list_replacement_plans(path=None) -> pd.DataFrame:
     return query_df("""SELECT r.*, p.name AS project_name FROM replacement_plans r
                        LEFT JOIN projects p ON p.id=r.project_id""", path=path)
+
+
+# =========================================================== Phase 6: Global (FX)
+def upsert_fx_rate(currency, krw_per_unit, as_of, source="", is_demo=0, path=None) -> None:
+    import re
+    cur = _req(currency, "통화 코드").upper()
+    if not re.fullmatch(r"[A-Z]{3}", cur):
+        raise ValidationError("통화 코드는 영문 3자리(ISO 4217)여야 합니다. 예: USD")
+    if cur == "KRW":
+        raise ValidationError("KRW 는 기준 통화라 환율을 입력하지 않습니다.")
+    r = _nonneg(krw_per_unit, "환율")
+    if not r:
+        raise ValidationError("환율은 0보다 커야 합니다.")
+    d = _date(_req(as_of, "기준일"), "기준일")
+    execute("""INSERT INTO fx_rates(currency, krw_per_unit, as_of, source, is_demo) VALUES (?,?,?,?,?)
+               ON CONFLICT(currency) DO UPDATE SET krw_per_unit=excluded.krw_per_unit, as_of=excluded.as_of,
+               source=excluded.source, is_demo=excluded.is_demo""", (cur, r, d, source, int(is_demo)), path)
+
+
+def delete_fx_rate(currency, path=None):
+    execute("DELETE FROM fx_rates WHERE currency=?", (currency,), path)
+
+
+def list_fx_rates(path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM fx_rates ORDER BY currency", path=path)

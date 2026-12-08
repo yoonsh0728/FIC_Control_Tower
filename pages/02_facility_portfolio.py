@@ -18,7 +18,7 @@ if msg := st.session_state.pop("flash", None):
     st.success(msg)
 
 sites = db.list_sites()
-tab_list, tab_new, tab_edit, tab_types = st.tabs(["사업장 현황", "신규 등록", "수정 · 삭제", "분류 관리"])
+tab_list, tab_global, tab_new, tab_edit, tab_types = st.tabs(["사업장 현황", "Global 비교 · 통화", "신규 등록", "수정 · 삭제", "분류 관리"])
 
 with tab_list:
     if sites.empty:
@@ -172,3 +172,81 @@ with tab_types:
                         st.rerun()
                     except db.ValidationError as e:
                         st.error(str(e))
+
+
+# ================================================================ Phase 6: global comparison & currency
+with tab_global:
+    import plotly.graph_objects as go
+    from components.charts import style
+    from services import currency as fxs
+    from services.global_metrics import country_table
+
+    fx = db.list_fx_rates()
+    rates = fxs.rate_table(fx)
+    section("Country Comparison", "저장된 데이터만 집계 · 업종·용도가 다른 사업장 간 비교는 참고용")
+    ct = country_table()
+    if ct.empty:
+        st.info("등록된 사업장이 없습니다.")
+    else:
+        cur = st.selectbox("표시 통화", list(rates), key="gl_cur", help="환율은 아래에서 사용자가 입력한 값만 사용합니다.")
+        conv = lambda v: None if v is None or pd.isna(v) else fxs.from_krw_million(v, cur, rates)
+        unit = f"{cur} million"
+        show = pd.DataFrame({
+            "국가": ct.country, "지역": ct.region, "현지 통화": ct.currency, "사업장": ct.sites, "투자사업": ct.projects,
+            "연면적(m²)": ct.gfa_m2, f"CAPEX ({unit})": ct.capex.map(conv), f"승인예산 ({unit})": ct.approved.map(conv),
+            f"예상준공 ({unit})": ct.forecast.map(conv), f"에너지비 최근연도 ({unit})": ct.energy_cost.map(conv),
+            f"O&M 최근연도 ({unit})": ct.om_cost.map(conv), "면적당 에너지비 (원/m²)": ct.energy_per_m2, "평균 노후도": ct.avg_aging})
+        fmt2 = st.column_config.NumberColumn(format="%,.1f")
+        st.dataframe(show, hide_index=True, use_container_width=True,
+                     column_config={c: fmt2 for c in show.columns if unit in c} | {
+                         "연면적(m²)": st.column_config.NumberColumn(format="localized"),
+                         "면적당 에너지비 (원/m²)": st.column_config.NumberColumn(format="%,.0f"),
+                         "평균 노후도": st.column_config.NumberColumn(format="%.1f")})
+        g1, g2 = st.columns(2, gap="medium")
+        with g1, st.container(key="card_gl_capex"):
+            d = ct.sort_values("capex")
+            fig = go.Figure(go.Bar(x=d.capex.map(conv), y=d.country, orientation="h", marker_color=config.NAVY,
+                                   text=[fxs.fmt(conv(v), cur) for v in d.capex], textposition="outside", cliponaxis=False))
+            fig = style(fig, 280, f"국가별 CAPEX ({cur})")
+            fig.update_xaxes(showticklabels=False, showgrid=False, range=[0, (d.capex.map(conv).max() or 1) * 1.3])
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+        with g2, st.container(key="card_gl_energy"):
+            d = ct.dropna(subset=["energy_per_m2"]).sort_values("energy_per_m2")
+            if d.empty:
+                st.markdown('<div class="empty">에너지 비용·연면적 데이터 부족</div>', unsafe_allow_html=True)
+            else:
+                fig = go.Figure(go.Bar(x=d.energy_per_m2, y=d.country, orientation="h", marker_color=config.ACCENT,
+                                       text=[f"{v:,.0f}" for v in d.energy_per_m2], textposition="outside", cliponaxis=False))
+                fig = style(fig, 280, "면적당 에너지비 (원/m², 최근 연도)")
+                fig.update_xaxes(showticklabels=False, showgrid=False, range=[0, d.energy_per_m2.max() * 1.3])
+                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+        missing = sorted({c for c in ct.currency if c not in rates and c != "—"})
+        if missing:
+            st.warning(f"현지 통화 환율 미등록: {', '.join(missing)} — 해당 통화로는 표시할 수 없습니다.")
+
+    section("FX Rates", "1 단위당 원화 · 사용자 입력값만 사용 (자동 조회·추정 없음)")
+    if len(fx):
+        st.dataframe(fx.assign(구분=fx.is_demo.map({1: "DEMO", 0: "USER"}))[["구분", "currency", "krw_per_unit", "as_of", "source"]]
+                     .rename(columns={"currency": "통화", "krw_per_unit": "원/단위", "as_of": "기준일", "source": "출처"}),
+                     hide_index=True, use_container_width=True)
+        st.caption("DEMO 환율은 화면 구성용 고정값이며 실제 시장 환율이 아닙니다.")
+    with st.form("fx_form", clear_on_submit=True):
+        f1, f2, f3, f4 = st.columns(4)
+        c = f1.text_input("통화 코드 *", placeholder="USD")
+        r = f2.number_input("원/단위 *", 0.0, value=None, format="%.4f")
+        d = f3.date_input("기준일 *", value=None, format="YYYY-MM-DD")
+        src = f4.text_input("출처", placeholder="예: 사내 기준환율")
+        b1, b2 = st.columns([1, 6])
+        if b1.form_submit_button("저장", type="primary"):
+            try:
+                db.upsert_fx_rate(c, r, d, src)
+                st.session_state["flash"] = f"{c.upper()} 환율 저장"
+                st.rerun()
+            except db.ValidationError as e:
+                st.error(str(e))
+    if len(fx):
+        dc = st.selectbox("삭제할 통화", fx.currency.tolist(), key="fx_del_sel")
+        if st.button("환율 삭제", key="fx_del"):
+            db.delete_fx_rate(dc)
+            st.session_state["flash"] = f"{dc} 환율 삭제"
+            st.rerun()

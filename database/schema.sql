@@ -357,3 +357,12 @@ CREATE TABLE IF NOT EXISTS replacement_plans (
     project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
     rationale TEXT
 );
+
+-- ============================ Phase 6: Global ============================
+CREATE TABLE IF NOT EXISTS fx_rates (
+    currency TEXT PRIMARY KEY,                     -- ISO 4217 (USD, EUR, PLN ...)
+    krw_per_unit REAL NOT NULL CHECK (krw_per_unit > 0),
+    as_of TEXT NOT NULL,                           -- 기준일 (사용자 입력)
+    source TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0
+);

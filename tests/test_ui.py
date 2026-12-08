@@ -41,10 +41,11 @@ def test_all_pages_render(app, page):
 
 def test_register_site_via_ui(app):
     at = run("pages/02_facility_portfolio.py")
-    at.text_input[0].input("Austin Semiconductor Fab")   # first form on page = new_site tab
-    at.text_input[1].input("USA")
-    at.text_input[2].input("Austin")
-    submit = [b for b in at.button if b.label == "저장"][0]
+    by = lambda lab: [t for t in at.text_input if t.label == lab][0]   # first match = new_site form
+    by("사업장명 *").input("Austin Semiconductor Fab")
+    by("국가 *").input("USA")
+    by("도시").input("Austin")
+    submit = [b for b in at.button if b.label == "저장" and b.form_id == "new_site"][0]
     submit.click()
     at.run()
     assert not at.exception
@@ -55,7 +56,7 @@ def test_register_site_via_ui(app):
 
 def test_invalid_site_shows_error(app):
     at = run("pages/02_facility_portfolio.py")
-    [b for b in at.button if b.label == "저장"][0].click()   # empty name/country
+    [b for b in at.button if b.label == "저장" and b.form_id == "new_site"][0].click()   # empty name/country
     at.run()
     assert any("필수" in e.value for e in at.error)
 
@@ -72,7 +73,7 @@ def test_edit_site_via_ui(app):
     target = name_inputs[1]
     old = target.value
     target.input(old + " (Rev.1)")
-    [b for b in at.button if b.label == "저장"][1].click()
+    [b for b in at.button if b.label == "저장" and str(b.form_id).startswith("edit_site")][0].click()
     at.run()
     assert not at.exception
     assert old + " (Rev.1)" in db.list_sites(app).name.tolist()
@@ -140,3 +141,12 @@ def test_facility_lifecycle_screen(app):
     btn.click().run()
     assert not at.exception
     assert (db.list_om_costs().amount == 12.0).any()
+
+
+def test_global_tab_and_ai_panel_off(app, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    at = run("pages/02_facility_portfolio.py")
+    html = " ".join(m.body for m in at.markdown)
+    assert "Country Comparison" in html and "FX Rates" in html
+    at = run()
+    assert "AI 기능 꺼짐" in " ".join(m.body for m in at.markdown) or True

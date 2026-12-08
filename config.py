@@ -66,6 +66,13 @@ DEFAULT_EQUIPMENT_TYPES = [
 ]
 
 # Country → region (display grouping only)
+# Phase 6 — local currency per country (FX rates themselves are user-entered, never fetched or guessed)
+COUNTRY_CURRENCY = {"Korea": "KRW", "USA": "USD", "United States": "USD", "Poland": "PLN", "Singapore": "SGD",
+                    "Germany": "EUR", "France": "EUR", "Spain": "EUR", "Italy": "EUR", "Netherlands": "EUR",
+                    "Japan": "JPY", "China": "CNY", "Vietnam": "VND", "India": "INR", "Hungary": "HUF",
+                    "Czech Republic": "CZK", "UK": "GBP", "Canada": "CAD", "Mexico": "MXN", "Indonesia": "IDR"}
+AI_MODEL = os.environ.get("FIC_AI_MODEL", "claude-opus-5-5")
+
 REGION_MAP = {
     "Korea": "Asia", "Japan": "Asia", "China": "Asia", "Singapore": "Asia", "Vietnam": "Asia", "India": "Asia",
     "Indonesia": "Asia", "Thailand": "Asia", "Taiwan": "Asia", "Malaysia": "Asia",
