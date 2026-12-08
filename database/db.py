@@ -1108,6 +1108,18 @@ def list_fx_rates(path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM fx_rates ORDER BY currency", path=path)
 
 
+# =========================================================== App settings (one-time flags)
+def get_setting(key: str, path=None) -> str | None:
+    with get_conn(path) as conn:
+        r = conn.execute("SELECT value FROM app_settings WHERE key=?", (key,)).fetchone()
+        return r[0] if r else None
+
+
+def set_setting(key: str, value: str, path=None) -> None:
+    execute("""INSERT INTO app_settings(key, value) VALUES (?, ?)
+               ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP""", (key, value), path)
+
+
 # =========================================================== Backup / restore (data persistence)
 REQUIRED_TABLES = {"sites", "projects", "capex_items"}
 

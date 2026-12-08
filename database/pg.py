@@ -21,7 +21,7 @@ from pathlib import Path
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 NOW_SQL = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"
-TABLES_WITHOUT_ID = {"fx_rates"}
+TABLES_WITHOUT_ID = {"fx_rates", "app_settings"}
 
 _STR = re.compile(r"'(?:[^']|'')*'")
 

@@ -190,15 +190,13 @@ def setup_page(title: str):
                  "SQLite 로 실행하려면 FIC_DATABASE_URL 을 지우면 됩니다.")
         st.stop()
     if (config.IN_BROWSER or config.AUTO_DEMO) and not st.session_state.get("_browser_seeded"):
-        # load DEMO data only once, into an empty database (existing data is never touched); the marker file
-        # keeps it from coming back after the user deletes the demo data on purpose
+        # load DEMO data only once, into an empty database (existing data is never touched). The flag is kept in the
+        # database itself (app_settings), so DEMO data the user deleted on purpose does not come back after a restart -
+        # also on Streamlit Cloud, where local files are wiped. The legacy marker file is still honoured.
         marker = Path(config.DB_PATH).with_suffix(".demo_seeded")
-        if db.list_sites().empty and not marker.exists():
+        if db.list_sites().empty and not db.get_setting("demo_autoseeded") and not marker.exists():
             seed_data.seed()
-            try:
-                marker.write_text("auto demo seeded\n", encoding="utf-8")
-            except OSError:
-                pass
+            db.set_setting("demo_autoseeded", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         st.session_state["_browser_seeded"] = True
     render_sidebar()
 

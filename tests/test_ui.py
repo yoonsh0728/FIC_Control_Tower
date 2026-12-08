@@ -165,7 +165,7 @@ def test_backup_panel_and_auto_demo(tmp_path, monkeypatch):
     at = AppTest.from_file(dash, default_timeout=60).run()
     assert not at.exception
     assert db.has_demo_data()
-    assert p.with_suffix(".demo_seeded").exists()
+    assert db.get_setting("demo_autoseeded")
     # deleting the demo on purpose must not bring it back on the next start
     db.delete_demo_data()
     AppTest.from_file(dash, default_timeout=60).run()

@@ -366,3 +366,10 @@ CREATE TABLE IF NOT EXISTS fx_rates (
     source TEXT,
     is_demo INTEGER NOT NULL DEFAULT 0
 );
+
+-- ============================ App settings (key/value, e.g. one-time flags) ============================
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
