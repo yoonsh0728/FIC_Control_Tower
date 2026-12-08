@@ -66,6 +66,14 @@ erDiagram
 - **설계 대안 검토**: 7개 기술 기준 가중 점수 + 개략 생애비용 PV · 판정(적정/조건부 적정/보완 필요/재검토 필요) · 판단 근거·보완 요청 필수
 - 사업장 상세 화면에 유틸리티 판정·설비 판정 요약 연동
 
+## Phase 3 — LCC & Investment Analysis
+- 범용 LCC 엔진 `services/lcc_calculator.py` (설비 비종속): 초기투자, 에너지(사용량×단가), 유지관리비, 정기 교체비, 잔존가치,
+  분석기간·할인율·물가·에너지/유지관리비 상승률, 명목/실질(Fisher) 기준 — 두 기준의 PV 동일성 테스트
+- LCC·NPV·ROI·단순/할인 회수기간을 **동일 현금흐름·동일 할인 기준**으로 산정 (NPV = LCC기준 − LCC대안), 순절감 ≤ 0 → 회수 불가
+- 연도별 현금흐름, 누적비용, LCC 구성, 비재무 평가(공급 안정성·생산중단 위험·유지관리·가용성·증설·운영 리스크), NPV 민감도(Tornado)
+- 투자 타당성 보고서 Excel (Summary·Assumptions·Inputs·Results·대안별 CF·Non-financial·Sensitivity) — 문안은 계산 결과만으로 생성
+- 화면: Investment Planning › LCC · 경제성 분석, Facility Lifecycle › Lifecycle Investment
+
 ## 화면 구조
 | 메뉴 | Phase 1 상태 |
 |---|---|

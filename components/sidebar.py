@@ -185,7 +185,7 @@ def render_sidebar():
 
         st.markdown('<div class="user-box"><div class="av">DU</div><div><div class="un">DEMO USER</div>'
                     '<div class="ur">Facility Investment · Owner</div></div></div>'
-                    f'<div class="side-foot">v0.2 · Phase 2 · SQLite<br>단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
+                    f'<div class="side-foot">v0.3 · Phase 3 · SQLite<br>단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
                     unsafe_allow_html=True)
 
 

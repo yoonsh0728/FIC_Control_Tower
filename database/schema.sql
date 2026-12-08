@@ -214,3 +214,45 @@ CREATE TABLE IF NOT EXISTS design_options (
 );
 CREATE INDEX IF NOT EXISTS ix_util_site ON utility_reviews(site_id);
 CREATE INDEX IF NOT EXISTS ix_equip_site ON equipment_systems(site_id);
+
+-- ============================ Phase 3: LCC & Investment Analysis ============================
+CREATE TABLE IF NOT EXISTS lcc_studies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    site_id INTEGER REFERENCES sites(id) ON DELETE CASCADE,
+    project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    equipment_id INTEGER REFERENCES equipment_systems(id) ON DELETE SET NULL,
+    analysis_years INTEGER NOT NULL CHECK (analysis_years BETWEEN 1 AND 60),
+    discount_rate REAL NOT NULL CHECK (discount_rate >= 0 AND discount_rate < 1),
+    inflation_rate REAL NOT NULL DEFAULT 0,
+    energy_escalation REAL NOT NULL DEFAULT 0,
+    maintenance_escalation REAL NOT NULL DEFAULT 0,
+    basis TEXT NOT NULL DEFAULT 'nominal' CHECK (basis IN ('nominal','real')),
+    baseline_label TEXT,
+    notes TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS lcc_alternatives (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    study_id INTEGER NOT NULL REFERENCES lcc_studies(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    kind TEXT,                                    -- 기존 유지 / 동일 성능 교체 / 고효율 교체 / 시스템 개선 / 기타
+    initial_capex REAL NOT NULL CHECK (initial_capex >= 0),
+    energy_use REAL NOT NULL CHECK (energy_use >= 0),
+    energy_unit TEXT NOT NULL DEFAULT 'kWh',
+    energy_price REAL NOT NULL CHECK (energy_price >= 0),   -- 원/unit
+    annual_maintenance REAL NOT NULL CHECK (annual_maintenance >= 0),
+    replacement_cost REAL NOT NULL DEFAULT 0 CHECK (replacement_cost >= 0),
+    replacement_interval INTEGER CHECK (replacement_interval IS NULL OR replacement_interval > 0),
+    residual_value REAL NOT NULL DEFAULT 0 CHECK (residual_value >= 0),
+    annual_other_benefit REAL NOT NULL DEFAULT 0 CHECK (annual_other_benefit >= 0),
+    s_supply_stability INTEGER CHECK (s_supply_stability BETWEEN 1 AND 5),
+    s_production_risk INTEGER CHECK (s_production_risk BETWEEN 1 AND 5),      -- 5 = 생산중단 위험 낮음
+    s_maintainability INTEGER CHECK (s_maintainability BETWEEN 1 AND 5),
+    s_availability INTEGER CHECK (s_availability BETWEEN 1 AND 5),
+    s_expandability INTEGER CHECK (s_expandability BETWEEN 1 AND 5),
+    s_operational_risk INTEGER CHECK (s_operational_risk BETWEEN 1 AND 5),    -- 5 = 운영 리스크 낮음
+    UNIQUE (study_id, label)
+);

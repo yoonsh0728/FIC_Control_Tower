@@ -26,7 +26,7 @@ if sites.empty:
     st.warning("먼저 Facility Portfolio 에서 사업장을 등록하세요. 투자사업은 반드시 사업장에 연결됩니다.")
     st.stop()
 
-tab_list, tab_new, tab_detail = st.tabs(["투자사업 목록", "신규 등록", "투자사업 상세"])
+tab_list, tab_new, tab_detail, tab_lcc = st.tabs(["투자사업 목록", "신규 등록", "투자사업 상세", "LCC · 경제성 분석"])
 
 with tab_list:
     if projects.empty:
@@ -53,6 +53,10 @@ with tab_new:
             st.rerun()
         except db.ValidationError as e:
             st.error(str(e))
+
+with tab_lcc:
+    from components import lcc_view
+    lcc_view.render("ip_lcc", st.session_state.get("selected_project_id"))
 
 with tab_detail:
     if projects.empty:
@@ -161,6 +165,7 @@ with tab_detail:
 
     with sub_alt:
         alts = db.list_alternatives(int(pid))
+        st.markdown('<div class="note">개략 비교(연간 금액 일정 가정)입니다. 상승률·교체비·잔존가치를 반영한 상세 분석은 상단 <b>LCC · 경제성 분석</b> 탭을 사용하세요.</div>', unsafe_allow_html=True)
         st.markdown('<div class="note">최저 투자비 안을 자동 추천하지 않습니다. 재무(NPV, CAPEX, 회수기간)와 기술·운영(안정성, 생산영향, 확장성) 기준을 가중 평가합니다.</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
         years = c1.number_input("분석기간 (년)", 1, 50, 15)

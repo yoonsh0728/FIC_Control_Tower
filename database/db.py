@@ -370,7 +370,7 @@ def has_demo_data(path=None) -> bool:
 
 def delete_demo_data(path=None) -> None:
     with get_conn(path) as conn:
-        for t in ("design_reviews", "utility_reviews", "equipment_systems"):
+        for t in ("lcc_studies", "design_reviews", "utility_reviews", "equipment_systems"):
             conn.execute(f"DELETE FROM {t} WHERE is_demo=1")
         conn.execute("DELETE FROM projects WHERE is_demo=1")
         conn.execute("DELETE FROM sites WHERE is_demo=1 AND id NOT IN (SELECT site_id FROM projects)")
@@ -594,3 +594,93 @@ def delete_design_option(option_id: int, path=None):
 
 def list_design_options(review_id: int, path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM design_options WHERE review_id=? ORDER BY label", (review_id,), path)
+
+
+# =========================================================== Phase 3: LCC
+LCC_SCORES = ["s_supply_stability", "s_production_risk", "s_maintainability", "s_availability",
+              "s_expandability", "s_operational_risk"]
+LCC_KINDS = ["기존 설비 유지", "동일 성능 신규 교체", "고효율 설비 교체", "시스템 개선", "기타"]
+
+
+def upsert_lcc_study(data: dict, study_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    d["title"] = _req(d.get("title"), "분석 건명")
+    if not d.get("site_id"):
+        raise ValidationError("'사업장' 을 선택해야 합니다.")
+    y = d.get("analysis_years")
+    if y in (None, "") or not 1 <= int(y) <= 60:
+        raise ValidationError("'분석기간' 은 1~60년이어야 합니다.")
+    d["analysis_years"] = int(y)
+    for f, lab in [("discount_rate", "할인율"), ("inflation_rate", "물가상승률"),
+                   ("energy_escalation", "에너지 단가 상승률"), ("maintenance_escalation", "유지관리비 상승률")]:
+        v = d.get(f, 0)
+        if v in (None, ""):
+            raise ValidationError(f"'{lab}' 은(는) 필수 입력입니다.")
+        v = float(v)
+        if not -0.5 < v < 1:
+            raise ValidationError(f"'{lab}' 은(는) -50%~100% 범위의 소수(예: 0.05)여야 합니다.")
+        d[f] = v
+    if d["discount_rate"] < 0:
+        raise ValidationError("'할인율' 은 음수일 수 없습니다.")
+    if d.get("basis", "nominal") not in ("nominal", "real"):
+        raise ValidationError("기준은 nominal 또는 real 이어야 합니다.")
+    d.setdefault("basis", "nominal")
+    d.setdefault("is_demo", 0)
+    keys = ["title", "site_id", "project_id", "equipment_id", "analysis_years", "discount_rate", "inflation_rate",
+            "energy_escalation", "maintenance_escalation", "basis", "baseline_label", "notes", "is_demo"]
+    d = {k: d.get(k) for k in keys}
+    if study_id:
+        d.pop("is_demo")
+    return _insert_or_update("lcc_studies", d, study_id, path)
+
+
+def delete_lcc_study(study_id: int, path=None):
+    execute("DELETE FROM lcc_studies WHERE id=?", (study_id,), path)
+
+
+def list_lcc_studies(site_id: int | None = None, project_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT l.*, s.name AS site_name, p.name AS project_name, e.name AS equipment_name,
+                    (SELECT COUNT(*) FROM lcc_alternatives a WHERE a.study_id=l.id) AS alt_count
+             FROM lcc_studies l JOIN sites s ON s.id=l.site_id
+             LEFT JOIN projects p ON p.id=l.project_id LEFT JOIN equipment_systems e ON e.id=l.equipment_id"""
+    cond, params = [], []
+    if site_id:
+        cond.append("l.site_id=?")
+        params.append(site_id)
+    if project_id:
+        cond.append("l.project_id=?")
+        params.append(project_id)
+    if cond:
+        sql += " WHERE " + " AND ".join(cond)
+    return query_df(sql + " ORDER BY l.id", params, path)
+
+
+def upsert_lcc_alternative(data: dict, alt_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    d["label"] = _req(d.get("label"), "대안명")
+    for f, lab in [("initial_capex", "초기 투자비"), ("energy_use", "연간 에너지 사용량"), ("energy_price", "에너지 단가"),
+                   ("annual_maintenance", "연간 유지관리비")]:
+        v = _nonneg(d.get(f), lab)
+        if v is None:
+            raise ValidationError(f"'{lab}' 은(는) 필수 입력입니다 (없으면 0).")
+        d[f] = v
+    for f, lab in [("replacement_cost", "교체비"), ("residual_value", "잔존가치"), ("annual_other_benefit", "기타 연간 편익")]:
+        d[f] = _nonneg(d.get(f), lab) or 0.0
+    ri = d.get("replacement_interval")
+    d["replacement_interval"] = int(ri) if ri not in (None, "", 0) else None
+    if d["replacement_cost"] > 0 and not d["replacement_interval"]:
+        raise ValidationError("교체비가 있으면 '교체 주기(년)' 를 입력해야 합니다.")
+    for k in LCC_SCORES:
+        d[k] = _int15(d.get(k), k, required=False)
+    d["energy_unit"] = d.get("energy_unit") or "kWh"
+    keys = ["study_id", "label", "kind", "initial_capex", "energy_use", "energy_unit", "energy_price", "annual_maintenance",
+            "replacement_cost", "replacement_interval", "residual_value", "annual_other_benefit", *LCC_SCORES]
+    return _insert_or_update("lcc_alternatives", {k: d.get(k) for k in keys}, alt_id, path)
+
+
+def delete_lcc_alternative(alt_id: int, path=None):
+    execute("DELETE FROM lcc_alternatives WHERE id=?", (alt_id,), path)
+
+
+def list_lcc_alternatives(study_id: int, path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM lcc_alternatives WHERE study_id=? ORDER BY label", (study_id,), path)

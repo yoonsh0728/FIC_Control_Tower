@@ -89,3 +89,22 @@ def test_register_project_via_ui(app):
     row = p[p.name == "Compressed Air Upgrade"].iloc[0]
     assert row.approved_budget == 2500 and row.site_name
     assert row.contract_amount != row.contract_amount   # left blank → NULL, not 0
+
+
+def test_lcc_screen_renders_results(app):
+    at = run("pages/03_investment_planning.py")
+    md = " ".join(m.body for m in at.markdown)
+    assert "냉동기 교체 LCC 분석" in md and "최저 LCC 대안" in md
+
+
+def test_feasibility_report_export(app, tmp_path):
+    from services import lcc_service, report_generator, lcc_calculator as L
+    sid = int(db.list_lcc_studies(path=app).id.iloc[0])
+    import config
+    an = lcc_service.analyze(sid)
+    sens = L.sensitivity(an["alts"], an["assumptions"], an["baseline"], an["summary"]["대안"].iloc[-1])
+    p = report_generator.export_feasibility(an, sens, tmp_path)
+    import openpyxl
+    wb = openpyxl.load_workbook(p)
+    assert {"Summary", "Assumptions", "Inputs", "Results", "Sensitivity"} <= set(wb.sheetnames)
+    assert any(n.startswith("CF_") for n in wb.sheetnames)

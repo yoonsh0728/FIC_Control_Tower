@@ -148,12 +148,39 @@ def seed_phase2(path=None) -> bool:
     return True
 
 
+def seed_phase3(path=None) -> bool:
+    """LCC demo study (chiller replacement). Idempotent."""
+    with db.get_conn(path) as conn:
+        if conn.execute("SELECT 1 FROM lcc_studies WHERE is_demo=1").fetchone():
+            return False
+    sites, projs = db.list_sites(path).set_index("name"), db.list_projects(path).set_index("name")
+    if "[DEMO] Ulsan Component Plant" not in sites.index:
+        return False
+    ulsan = int(sites.loc["[DEMO] Ulsan Component Plant", "id"])
+    eq = db.list_equipment(ulsan, path)
+    chiller_eq = eq[eq.name.str.contains("냉동기")]
+    sid = db.upsert_lcc_study(dict(title="냉동기 교체 LCC 분석 (20년)", site_id=ulsan, project_id=int(projs.loc["Chiller Plant Replacement", "id"]),
+                                   equipment_id=int(chiller_eq.id.iloc[0]) if len(chiller_eq) else None, analysis_years=20,
+                                   discount_rate=0.06, inflation_rate=0.02, energy_escalation=0.03, maintenance_escalation=0.025,
+                                   basis="nominal", baseline_label="A안: 기존 설비 유지",
+                                   notes="DEMO · 전력단가 140원/kWh (산업용 평균 가정) · 교체비/잔존가치는 현재가 기준", is_demo=1), path=path)
+    alts = [("A안: 기존 설비 유지", "기존 설비 유지", 800, 15_000_000, 140, 450, 600, 5, 0, 0, 2, 2, 3, 2, 2, 2),
+            ("B안: 동일 용량 신규 교체", "동일 성능 신규 교체", 8000, 12_140_000, 140, 200, 900, 10, 1600, 0, 4, 4, 4, 4, 3, 4),
+            ("C안: 고효율 + 시스템 개선", "고효율 설비 교체", 9500, 9_640_000, 140, 180, 800, 10, 1900, 0, 5, 5, 4, 5, 5, 5)]
+    keys = ["label", "kind", "initial_capex", "energy_use", "energy_price", "annual_maintenance", "replacement_cost",
+            "replacement_interval", "residual_value", "annual_other_benefit", *db.LCC_SCORES]
+    for a in alts:
+        db.upsert_lcc_alternative(dict(zip(keys, a), study_id=sid, energy_unit="kWh"), path=path)
+    return True
+
+
 def seed(path=None, reset: bool = False) -> bool:
     db.init_db(path)
     if reset:
         db.delete_demo_data(path)
     if db.has_demo_data(path):
         seed_phase2(path)
+        seed_phase3(path)
         return False
     ind = {r.name: r.id for r in db.list_lookup("industries", path).itertuples()}
     ft = {r.name: r.id for r in db.list_lookup("facility_types", path).itertuples()}
@@ -189,6 +216,7 @@ def seed(path=None, reset: bool = False) -> bool:
         db.execute("INSERT INTO energy_costs(site_id, year, electricity_cost, lng_cost, water_cost) VALUES (?,?,?,?,?)",
                    (sid, 2025, e, g, w), path)
     seed_phase2(path)
+    seed_phase3(path)
     return True
 
 
