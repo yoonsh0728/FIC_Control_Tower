@@ -23,7 +23,7 @@ st.markdown('<div class="note">본 검토는 개략 검토용입니다. 실제 �
 
 sites = db.list_sites()
 if sites.empty:
-    st.warning("먼저 Facility Portfolio에서 사업장을 등록하세요.")
+    st.warning("먼저 Facility Intelligence에서 사업장을 등록하세요.")
     st.stop()
 site_name = sites.set_index("id").name
 projects = db.list_projects()

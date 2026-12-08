@@ -20,3 +20,4 @@ export/
 # Secrets
 .streamlit/secrets.toml
 .env
+setup_log.txt

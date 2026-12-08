@@ -174,7 +174,7 @@ erDiagram
 | 메뉴 | Phase 1 상태 |
 |---|---|
 | 01 Executive Dashboard | KPI 10종, 국가/사업장/진행률/월별집행/예산 vs 예상준공/공종비중/리스크매트릭스/에너지/우선순위/심의대기, 상세 이동 |
-| 02 Facility Portfolio | 사업장 CRUD, 필터, 산업·시설유형 사용자 추가, 사업장 상세(관련 프로젝트·CAPEX·에너지) |
+| 02 Facility Intelligence | 사업장 CRUD, 필터, 산업·시설유형 사용자 추가, 사업장 상세(관련 프로젝트·CAPEX·에너지) |
 | 03 Investment Planning | 투자사업 CRUD(사업장 연결), CAPEX 항목 CRUD·자동집계·산출식, 공종 사용자 추가, 투자대안 비교(절대/증분), Excel 내보내기 |
 | 04 Engineering Review | 유틸리티 수요·용량, 설비 투자 검토, 설계 대안 검토, 설비 분류 관리 |
 | 05~06 | Phase 4/5 예정 (05는 리스크 조회만) |
@@ -206,6 +206,6 @@ erDiagram
 - **AI Assistant** (`services/ai_assistant.py`, `components/ai_panel.py`): Executive Dashboard 하단 Q&A·경영진 요약·리스크 우선순위, Project Management 월간 보고 탭의 AI 코멘트
   - Claude API (`claude-opus-5-5`, 스트리밍, 서버측 refusal fallback). DB에서 만든 fact sheet 만 전달하고, 화면에서 그대로 확인 가능
   - 인증: `ant auth login` 또는 `ANTHROPIC_API_KEY`. 인증이 없거나 웹 링크 버전이면 AI 기능만 꺼지고 나머지는 동작
-- **Global 비교 · 통화** (Facility Portfolio 탭): 국가별 사업장·CAPEX·예산·에너지·O&M·면적당 에너지비, 표시 통화 전환
+- **Global 비교 · 통화** (Facility Intelligence 탭): 국가별 사업장·CAPEX·예산·에너지·O&M·면적당 에너지비, 표시 통화 전환
   - 환율은 `fx_rates` 에 사용자가 입력한 값만 사용 (자동 조회·추정 없음). DEMO 환율은 고정 예시값
 - **PostgreSQL 준비**: `python -m database.export_data <dir>` (외래키 순서 CSV), `docs/POSTGRESQL_MIGRATION.md`

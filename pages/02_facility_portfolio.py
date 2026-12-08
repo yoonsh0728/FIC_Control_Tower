@@ -11,8 +11,8 @@ from database import db
 from services.capex_calculator import calculate_capex
 from services.portfolio_metrics import project_controls
 
-setup_page("Facility Portfolio")
-page_header("Facility Portfolio", "국내외 사업장 및 시설 정보 통합 관리", "MODULE 02")
+setup_page("Facility Intelligence")
+page_header("Facility Intelligence", "국내외 사업장 및 시설 정보 통합 관리", "MODULE 02")
 
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()

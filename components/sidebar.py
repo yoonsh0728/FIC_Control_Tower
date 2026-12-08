@@ -167,27 +167,64 @@ label p {{ font-size:12.5px !important; color:#344054; font-weight:500; }}
 """
 
 NAV = [("pages/01_dashboard.py", "Executive Dashboard", ":material/space_dashboard:"),
-       ("pages/02_facility_portfolio.py", "Facility Portfolio", ":material/apartment:"),
+       ("pages/02_facility_portfolio.py", "Facility Intelligence", ":material/apartment:"),
        ("pages/03_investment_planning.py", "Investment Planning", ":material/request_quote:"),
        ("pages/04_engineering_review.py", "Engineering Review", ":material/engineering:"),
        ("pages/05_project_management.py", "Project Management", ":material/assignment:"),
        ("pages/06_facility_lifecycle.py", "Facility Lifecycle", ":material/autorenew:")]
 
 
+def mask_db_url(url: str) -> str:
+    """Hide the password in a database address before showing it."""
+    import re
+    return re.sub(r"//([^:/@]*):[^/]*@", r"//\1:****@", url or "")
+
+
+def pg_error_hint(e: Exception) -> str:
+    """Most likely cause of a PostgreSQL connection error, in plain words."""
+    m = str(e).lower()
+    if isinstance(e, ImportError) or "psycopg" in m and "no module" in m:
+        return "PostgreSQL 드라이버(psycopg)가 설치되지 않았습니다. setup_windows.bat 또는 pip install -r requirements.txt 를 다시 실행하세요."
+    if "password authentication failed" in m or "no password supplied" in m:
+        return "사용자 이름 또는 비밀번호가 틀렸습니다. 비밀번호의 특수문자(@ : / ? #)는 URL 인코딩이 필요합니다 (예: @ → %40)."
+    if "does not exist" in m and "database" in m:
+        return "주소 끝의 데이터베이스 이름이 서버에 없습니다."
+    if "role" in m and "does not exist" in m:
+        return "사용자(role)가 서버에 없습니다."
+    if "could not translate host name" in m or "name or service not known" in m or "nodename nor servname" in m:
+        return "호스트 이름을 찾을 수 없습니다. 주소의 호스트 부분 오타와 인터넷 연결을 확인하세요."
+    if "connection refused" in m:
+        return "서버가 그 주소·포트에서 응답하지 않습니다. 포트 번호(기본 5432)와 DB 서버 실행 여부를 확인하세요."
+    if "timeout" in m or "timed out" in m:
+        return "연결 시간이 초과되었습니다. 방화벽 / DB 서비스의 외부 접속 허용(IP 허용 목록)을 확인하세요."
+    if "ssl" in m:
+        return "SSL 설정 문제입니다. 클라우드 DB 는 주소 끝에 ?sslmode=require 를 붙이세요."
+    if "permission denied" in m:
+        return "이 사용자에게 테이블 생성 권한이 없습니다. DB 소유자 계정을 사용하거나 권한을 부여하세요."
+    return "주소·비밀번호·포트·sslmode 와 DB 서버의 외부 접속 허용을 확인하세요."
+
+
 def setup_page(title: str):
     """Common bootstrap for every page (direct URL access behaves the same)."""
     st.set_page_config(page_title=f"{title} | {config.APP_TITLE}", page_icon=":material/domain:", layout="wide",
                        initial_sidebar_state="auto")
+    if config.DATABASE_URL and db.backend() != "postgresql":
+        st.error("데이터베이스 주소(FIC_DATABASE_URL / DATABASE_URL) 형식이 올바르지 않습니다: "
+                 f"`{mask_db_url(config.DATABASE_URL)}`\n\n"
+                 "`postgresql://사용자:비밀번호@호스트:5432/DB이름` 형식이어야 합니다. "
+                 "SQLite 로 실행하려면 이 설정을 지우세요 (.env 또는 Windows 환경변수).")
+        st.stop()
     try:
         db.init_db()   # idempotent; never resets user data
     except Exception as e:
         if db.backend() != "postgresql":
             raise
-        import re
-        safe = re.sub(r"//([^:/@]+):[^@]*@", r"//\1:****@", config.DATABASE_URL)
-        st.error(f"PostgreSQL 에 연결할 수 없습니다: {safe}\n\n{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}\n\n"
-                 "FIC_DATABASE_URL (주소·비밀번호·sslmode=require) 과 DB 서버의 외부 접속 허용을 확인하세요. "
-                 "SQLite 로 실행하려면 FIC_DATABASE_URL 을 지우면 됩니다.")
+        detail = " ".join(str(e).split())[:400] or type(e).__name__
+        st.error(f"PostgreSQL 에 연결할 수 없습니다: `{mask_db_url(config.DATABASE_URL)}`\n\n"
+                 f"**원인 추정:** {pg_error_hint(e)}\n\n"
+                 f"오류 내용 ({type(e).__name__}): {detail}\n\n"
+                 "확인 후 앱을 다시 실행하세요. SQLite 로 실행하려면 FIC_DATABASE_URL / DATABASE_URL 설정을 지우면 됩니다 "
+                 "(SQLite 와 PostgreSQL 의 데이터는 자동으로 동기화되지 않습니다).")
         st.stop()
     if (config.IN_BROWSER or config.AUTO_DEMO) and not st.session_state.get("_browser_seeded"):
         # load DEMO data only once, into an empty database (existing data is never touched). The flag is kept in the

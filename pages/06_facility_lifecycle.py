@@ -44,7 +44,7 @@ if gf["country"] != "All":
 if gf["site_id"]:
     sites = sites[sites.id == gf["site_id"]]
 if sites.empty:
-    st.info("선택한 범위에 사업장이 없습니다. Facility Portfolio 에서 사업장을 등록하세요.")
+    st.info("선택한 범위에 사업장이 없습니다. Facility Intelligence 에서 사업장을 등록하세요.")
     st.stop()
 sids = sites.id.tolist()
 A = ls.assets(sids, CY)

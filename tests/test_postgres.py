@@ -144,3 +144,25 @@ def test_bad_postgres_url_shows_message_not_traceback(monkeypatch, dbpath):
     assert not at.exception
     msg = " ".join(e.value for e in at.error)
     assert "PostgreSQL 에 연결할 수 없습니다" in msg and "secret" not in msg and "****" in msg
+
+
+def test_password_masking_and_hints():
+    from components.sidebar import mask_db_url, pg_error_hint
+    assert mask_db_url("postgresql://u:p@ss:w@h:5432/d?sslmode=require") == "postgresql://u:****@h:5432/d?sslmode=require"
+    assert mask_db_url("postgresql://u@h/d") == "postgresql://u@h/d"
+    assert "비밀번호" in pg_error_hint(Exception('FATAL:  password authentication failed for user "x"'))
+    assert "데이터베이스 이름" in pg_error_hint(Exception('FATAL:  database "nope" does not exist'))
+    assert "포트" in pg_error_hint(Exception("connection refused"))
+    assert "호스트" in pg_error_hint(Exception("could not translate host name \"x\" to address"))
+
+
+def test_malformed_database_url_is_reported_not_silently_sqlite(monkeypatch, dbpath):
+    from streamlit.testing.v1 import AppTest
+    from tests.test_ui import APP
+    bad = "postgres+psycopg://fic:secret@localhost/db"
+    monkeypatch.setattr(config, "DATABASE_URL", bad)
+    monkeypatch.setenv("FIC_DATABASE_URL", bad)
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    assert not at.exception
+    msg = " ".join(e.value for e in at.error)
+    assert "형식이 올바르지 않습니다" in msg and "secret" not in msg

@@ -176,3 +176,15 @@ def test_backup_panel_and_auto_demo(tmp_path, monkeypatch):
     assert not at.exception
     at.button(key="csv_make").click().run()
     assert not at.exception
+
+
+def test_menu_labels_final_names(app):
+    """Sidebar menu: final names and order (Facility Intelligence replaces Facility Portfolio)."""
+    from components.sidebar import NAV
+    assert [label for _, label, _ in NAV] == ["Executive Dashboard", "Facility Intelligence", "Investment Planning",
+                                             "Engineering Review", "Project Management", "Facility Lifecycle"]
+    at = run("pages/02_facility_portfolio.py")
+    labels = [e.proto.label for e in at.sidebar.get("page_link")]
+    assert labels[:6] == [label for _, label, _ in NAV]
+    assert "Facility Portfolio" not in " ".join(m.value for m in at.markdown)
+    assert any("Facility Intelligence" in m.value for m in at.markdown)      # page title

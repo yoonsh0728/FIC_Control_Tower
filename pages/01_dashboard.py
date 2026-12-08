@@ -42,7 +42,7 @@ gf = global_filter()
 D = dd.load(gf["country"], gf["site_id"])
 P, sites = D["projects"], D["sites"]
 if sites.empty:
-    st.info("조회 범위에 사업장이 없습니다. Facility Portfolio에서 사업장을 등록하거나 사이드바에서 Demo data를 로드하세요.")
+    st.info("조회 범위에 사업장이 없습니다. Facility Intelligence에서 사업장을 등록하거나 사이드바에서 Demo data를 로드하세요.")
     st.stop()
 if sites.is_demo.any():
     st.markdown(f'<div class="note">DEMO 데이터 {int(sites.is_demo.sum())}개 사업장 포함 · 사용자 입력 '
@@ -108,7 +108,7 @@ with a1, st.container(key="card_trend"):
                     f' · 계획은 Project Management 월별 집행 계획 기준, 누적은 전체 기간 기준</div>', unsafe_allow_html=True)
 
 with a2, st.container(key="card_portfolio"):
-    card_header("Global Facility Portfolio", f"{len(sites)} sites · {sites.country.nunique()} countries")
+    card_header("Global Facility Intelligence", f"{len(sites)} sites · {sites.country.nunique()} countries")
     reg = (sites[["id", "region"]].merge(P.groupby("site_id").capex_total.sum().rename("capex"), left_on="id", right_index=True, how="left")
            .fillna({"capex": 0}).groupby("region").agg(capex=("capex", "sum"), sites=("id", "count")).reset_index()
            .sort_values("capex", ascending=False))

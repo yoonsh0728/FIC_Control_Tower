@@ -25,7 +25,7 @@ if msg := st.session_state.pop("flash", None):
 
 sites, projects = db.list_sites(), db.list_projects()
 if sites.empty:
-    st.warning("먼저 Facility Portfolio 에서 사업장을 등록하세요. 투자사업은 반드시 사업장에 연결됩니다.")
+    st.warning("먼저 Facility Intelligence 에서 사업장을 등록하세요. 투자사업은 반드시 사업장에 연결됩니다.")
     st.stop()
 
 tab_list, tab_new, tab_detail, tab_lcc = st.tabs(["투자사업 목록", "신규 등록", "투자사업 상세", "LCC · 경제성 분석"])

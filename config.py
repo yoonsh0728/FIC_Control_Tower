@@ -4,6 +4,36 @@ import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def load_env_file(path: Path) -> list[str]:
+    """Read KEY=VALUE lines from a local .env file into os.environ (no extra package needed).
+
+    Variables already set in the environment (system settings, Streamlit Cloud secrets, a test) always win,
+    so .env never overrides them. Lines starting with # and blank lines are ignored. Returns the keys it set.
+    """
+    loaded = []
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return loaded
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.lower().startswith("export "):
+            line = line[7:].strip()
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
+
+
+ENV_FILE_KEYS = load_env_file(BASE_DIR / ".env")   # local settings (DB address, API key) - never committed
 # Browser build (stlite / Pyodide): DB lives in an IndexedDB-backed folder of the viewer's own browser
 IN_BROWSER = sys.platform == "emscripten"
 _default_db = Path("/mnt/fic/fic_control_tower.db") if IN_BROWSER else BASE_DIR / "data" / "fic_control_tower.db"

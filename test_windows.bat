@@ -1,9 +1,9 @@
 @echo off
-rem FIC Control Tower - run the automated tests
+rem FIC Control Tower - run the automated tests (SQLite)
 setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
-  echo Run setup_windows.bat first.
+  echo [ERROR] .venv not found. Run setup_windows.bat first.
   pause
   exit /b 1
 )

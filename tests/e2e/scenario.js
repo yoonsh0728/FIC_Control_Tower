@@ -42,7 +42,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  [${view}] ${m}`); if
   await p.goto(`http://localhost:${port}`); await settle();
   if (phase === 'write') {
     // ---- 4. 사업장 등록
-    await go('Facility Portfolio'); await tab('신규 등록');
+    await go('Facility Intelligence'); await tab('신규 등록');
     let f = await visForm('사업장명');
     await fill(f, '사업장명 *', 'E2E 평택 공장'); await fill(f, '국가 *', 'Korea'); await fill(f, '도시', 'Pyeongtaek');
     await fill(f, '연면적 (m²)', 10000);
@@ -105,7 +105,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  [${view}] ${m}`); if
     ok((await exc()) === 0, '화면 예외(traceback) 0건');
   } else {
     // ---- 7. 재시작 후 유지 확인
-    await go('Facility Portfolio');
+    await go('Facility Intelligence');
     const t1 = await body();
     ok(t1.includes('E2E 평택 공장') && t1.includes('Pyeongtaek-si') && !t1.includes('E2E 삭제용'), '재시작 후: 등록·수정 내용 유지, 삭제한 사업장은 없음');
     await go('Investment Planning'); await tab('투자사업 상세'); await tab('CAPEX');
