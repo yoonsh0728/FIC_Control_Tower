@@ -99,3 +99,9 @@ erDiagram
 - 보고: `report_generator.export_monthly_report` — Cover·Narrative·Cost·EVM·Milestones·Changes·Risks·Decisions
 - 대시보드: 월별 추이에 계획(Plan) 연결, Pending Decisions 를 의사결정 대장 기준으로 표시
 - 범위 제외: 시공사 현장 관리(시공도, 물량, 작업일보, 자재 반입, 검측)
+
+## Phase 5 — Facility Lifecycle
+- 자산 대장 = Engineering Review 설비(`equipment_systems`) 재사용 (중복 테이블 없음)
+- 테이블: `om_costs`(운영·유지관리비), `energy_usage`(전력·LNG·용수 사용량), `replacement_plans`(설비별 대응 전략·계획 연도·예상 비용·중요도·투자사업 연결)
+- 계산: `services/lifecycle_calculator.py` — 잔존수명, 교체 시기(계획 우선 → 설치+내용연수), Lifecycle Risk(상태×중요도), 10년 교체 소요(비용 미산정 별도), EUI, 전력 단가, YoY, 유지비/교체비 비율
+- 화면: 자산·장기 교체계획 / 운영·유지관리비 / 에너지 관리 / LCC·교체 의사결정(Phase 3)

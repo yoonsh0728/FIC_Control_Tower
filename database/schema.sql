@@ -321,3 +321,39 @@ CREATE TABLE IF NOT EXISTS decisions (
 
 CREATE INDEX IF NOT EXISTS ix_co_project ON change_orders(project_id);
 CREATE INDEX IF NOT EXISTS ix_ms_project ON milestones(project_id);
+
+-- ============================ Phase 5: Facility Lifecycle ============================
+-- Asset register = equipment_systems (Phase 2); no duplicate asset table.
+CREATE TABLE IF NOT EXISTS om_costs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+    equipment_id INTEGER REFERENCES equipment_systems(id) ON DELETE SET NULL,
+    year INTEGER NOT NULL CHECK (year BETWEEN 1950 AND 2100),
+    category TEXT NOT NULL,                        -- 예방정비 / 사후정비(고장) / 외주 유지관리 / 운영 인건비 / 법정 점검 / 기타
+    amount REAL NOT NULL CHECK (amount >= 0),
+    notes TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS energy_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+    year INTEGER NOT NULL CHECK (year BETWEEN 1950 AND 2100),
+    electricity_mwh REAL CHECK (electricity_mwh IS NULL OR electricity_mwh >= 0),
+    lng_mwh REAL CHECK (lng_mwh IS NULL OR lng_mwh >= 0),             -- LNG 사용량 (열량 환산 MWh)
+    water_m3 REAL CHECK (water_m3 IS NULL OR water_m3 >= 0),
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (site_id, year)
+);
+
+CREATE TABLE IF NOT EXISTS replacement_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL UNIQUE REFERENCES equipment_systems(id) ON DELETE CASCADE,
+    strategy TEXT NOT NULL,                        -- 교체 / 성능 개량 / 수명 연장(정비) / 유지
+    planned_year INTEGER CHECK (planned_year IS NULL OR planned_year BETWEEN 1950 AND 2100),
+    estimated_cost REAL CHECK (estimated_cost IS NULL OR estimated_cost >= 0),
+    criticality INTEGER NOT NULL DEFAULT 3 CHECK (criticality BETWEEN 1 AND 5),   -- 생산·운영 중요도
+    status TEXT NOT NULL DEFAULT '계획',            -- 계획 / 예산 반영 / 투자사업 전환 / 완료 / 보류
+    project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    rationale TEXT
+);

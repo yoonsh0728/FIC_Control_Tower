@@ -252,6 +252,60 @@ def seed_phase4(path=None) -> bool:
     return True
 
 
+def seed_phase5(path=None) -> bool:
+    """Facility Lifecycle demo data (O&M costs, energy usage, replacement plans). Idempotent."""
+    with db.get_conn(path) as conn:
+        if conn.execute("SELECT 1 FROM energy_usage WHERE is_demo=1").fetchone():
+            return False
+    sites = db.list_sites(path)
+    sites = sites[sites.is_demo == 1].set_index("name")
+    if "[DEMO] Ulsan Component Plant" not in sites.index:
+        return False
+    names = ["[DEMO] Ulsan Component Plant", "[DEMO] Georgia Battery Site", "[DEMO] Pyeongtaek Data Center",
+             "[DEMO] Wroclaw Logistics Hub", "[DEMO] Singapore Bio R&D Center"]
+    # 2025 costs already seeded in Phase 1; usage derived with fixed DEMO unit prices (백만원/MWh, 백만원/m³)
+    cost25 = [(5200, 1100, 180), (21000, 2600, 900), (14500, 100, 220), (900, 650, 40), (2100, 400, 120)]
+    elec_p = [0.140, 0.110, 0.135, 0.170, 0.200]
+    lng_p, water_p = 0.075, 0.0015
+    growth = {2023: (0.93, 0.92), 2024: (0.97, 0.96), 2025: (1.0, 1.0)}   # (usage, unit price) relative to 2025
+    for n, (e, g, w), ep in zip(names, cost25, elec_p):
+        sid = int(sites.loc[n, "id"])
+        mwh25, lng25, w25 = e / ep, g / lng_p, w / water_p
+        for y, (fu, fp) in growth.items():
+            db.upsert_energy_usage(dict(site_id=sid, year=y, electricity_mwh=round(mwh25 * fu), lng_mwh=round(lng25 * fu),
+                                        water_m3=round(w25 * fu), is_demo=1), path)
+            if y != 2025:
+                db.upsert_energy_cost(sid, y, round(e * fu * fp), round(g * fu * fp), round(w * fu * fp), path)
+    ulsan = int(sites.loc[names[0], "id"])
+    eq = db.list_equipment(ulsan, path).set_index("name").id
+    om = {"터보냉동기 #1~#3": [("예방정비", 300, 310, 320), ("사후정비(고장)", 120, 180, 260)],
+          "공기압축기 #1~#4": [("예방정비", 90, 95, 100), ("사후정비(고장)", 30, 45, 55)],
+          "노통연관 보일러 #1~#2": [("법정 점검", 20, 20, 22), ("예방정비", 35, 38, 40)],
+          "공업용수 가압펌프": [("예방정비", 20, 22, 25)],
+          "검사실 항온항습기": [("예방정비", 40, 45, 50), ("사후정비(고장)", 10, 15, 20)],
+          "22.9kV 수변전": [("법정 점검", 35, 38, 40)]}
+    for en, rows in om.items():
+        for cat, *vals in rows:
+            for y, v in zip((2023, 2024, 2025), vals):
+                db.upsert_om_cost(dict(site_id=ulsan, equipment_id=int(eq[en]), year=y, category=cat, amount=v, notes="DEMO", is_demo=1), path=path)
+    for y, v in zip((2023, 2024, 2025), (610, 640, 660)):
+        db.upsert_om_cost(dict(site_id=ulsan, year=y, category="운영 인건비", amount=v, notes="DEMO 시설 운영팀", is_demo=1), path=path)
+    for n, base in zip(names[1:], (2600, 1900, 310, 720)):
+        sid = int(sites.loc[n, "id"])
+        for y, f in zip((2023, 2024, 2025), (0.92, 0.96, 1.0)):
+            db.upsert_om_cost(dict(site_id=sid, year=y, category="외주 유지관리", amount=round(base * f), notes="DEMO 일괄 FM 계약", is_demo=1), path=path)
+    chiller_pid = int(db.list_projects(path).set_index("name").id["Chiller Plant Replacement"])
+    plans = [("터보냉동기 #1~#3", "교체", 2026, 9500, 5, "투자사업 전환", chiller_pid, "LCC C안 선정, 투자 승인 완료"),
+             ("공기압축기 #1~#4", "교체", 2027, 1400, 4, "계획", None, "사후정비 증가 추세, 내용연수 초과"),
+             ("검사실 항온항습기", "성능 개량", 2028, 800, 4, "예산 반영", None, "검사 품질 영향 — 온도 편차"),
+             ("노통연관 보일러 #1~#2", "수명 연장(정비)", 2030, 300, 3, "계획", None, "상태 양호, 정밀 진단 후 연장"),
+             ("공업용수 가압펌프", "교체", 2025, None, 2, "계획", None, "인버터 적용 검토 — 비용 미산정")]
+    for en, stg, yr, cost, crit, stt, pid, why in plans:
+        db.upsert_replacement_plan(dict(equipment_id=int(eq[en]), strategy=stg, planned_year=yr, estimated_cost=cost, criticality=crit,
+                                        status=stt, project_id=pid, rationale=why), path)
+    return True
+
+
 def seed(path=None, reset: bool = False) -> bool:
     db.init_db(path)
     if reset:
@@ -260,6 +314,7 @@ def seed(path=None, reset: bool = False) -> bool:
         seed_phase2(path)
         seed_phase3(path)
         seed_phase4(path)
+        seed_phase5(path)
         return False
     ind = {r.name: r.id for r in db.list_lookup("industries", path).itertuples()}
     ft = {r.name: r.id for r in db.list_lookup("facility_types", path).itertuples()}
@@ -297,6 +352,7 @@ def seed(path=None, reset: bool = False) -> bool:
     seed_phase2(path)
     seed_phase3(path)
     seed_phase4(path)
+    seed_phase5(path)
     return True
 
 

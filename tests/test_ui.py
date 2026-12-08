@@ -129,3 +129,14 @@ def test_pm_monthly_report_button(app):
     at = run("pages/05_project_management.py")
     next(b for b in at.button if b.label == "Excel 월간 보고서 생성").click().run()
     assert not at.exception
+
+
+def test_facility_lifecycle_screen(app):
+    at = run("pages/06_facility_lifecycle.py")
+    html = " ".join(m.body for m in at.markdown)
+    assert "Beyond Design Life" in html and "Registered Assets" in html
+    btn = next(b for b in at.button if b.label == "추가" and "om_form" in str(b.form_id))
+    next(n for n in at.number_input if n.label == "금액 *").set_value(12.0)
+    btn.click().run()
+    assert not at.exception
+    assert (db.list_om_costs().amount == 12.0).any()

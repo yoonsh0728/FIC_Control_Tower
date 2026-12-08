@@ -370,7 +370,7 @@ def has_demo_data(path=None) -> bool:
 
 def delete_demo_data(path=None) -> None:
     with get_conn(path) as conn:
-        for t in ("lcc_studies", "design_reviews", "utility_reviews", "equipment_systems"):
+        for t in ("lcc_studies", "design_reviews", "utility_reviews", "om_costs", "energy_usage", "equipment_systems"):
             conn.execute(f"DELETE FROM {t} WHERE is_demo=1")
         conn.execute("DELETE FROM projects WHERE is_demo=1")
         conn.execute("DELETE FROM sites WHERE is_demo=1 AND id NOT IN (SELECT site_id FROM projects)")
@@ -928,3 +928,112 @@ def update_project_progress(project_id: int, planned_progress, actual_progress, 
     ea = _nonneg(expected_additional, "예상 추가비용")
     execute("""UPDATE projects SET planned_progress=?, actual_progress=?, expected_additional=?,
                updated_at=CURRENT_TIMESTAMP WHERE id=?""", (pp, ap, ea, project_id), path)
+
+
+# =========================================================== Phase 5: Facility Lifecycle
+OM_CATEGORIES = ["예방정비", "사후정비(고장)", "외주 유지관리", "운영 인건비", "법정 점검", "기타"]
+REPLACEMENT_STRATEGIES = ["교체", "성능 개량", "수명 연장(정비)", "유지"]
+PLAN_STATUSES = ["계획", "예산 반영", "투자사업 전환", "완료", "보류"]
+
+
+def _year(v, label="연도", required=True):
+    if v in (None, "") or (isinstance(v, float) and v != v):
+        if required:
+            raise ValidationError(f"'{label}' 은(는) 필수 입력입니다.")
+        return None
+    y = int(v)
+    if not 1950 <= y <= 2100:
+        raise ValidationError(f"'{label}' 은(는) 1950~2100 범위여야 합니다.")
+    return y
+
+
+def upsert_om_cost(data: dict, om_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("site_id"):
+        raise ValidationError("'사업장' 을 선택해야 합니다.")
+    d["year"] = _year(d.get("year"))
+    d["category"] = _choice(d.get("category"), OM_CATEGORIES, "비용 분류")
+    a = _nonneg(d.get("amount"), "금액")
+    if a is None:
+        raise ValidationError("'금액' 은(는) 필수 입력입니다.")
+    d["amount"] = a
+    if d.get("equipment_id"):
+        eq = query_df("SELECT site_id FROM equipment_systems WHERE id=?", (d["equipment_id"],), path)
+        if eq.empty or int(eq.site_id[0]) != int(d["site_id"]):
+            raise ValidationError("선택한 설비가 해당 사업장에 속하지 않습니다.")
+    d.setdefault("is_demo", 0)
+    keys = ["site_id", "equipment_id", "year", "category", "amount", "notes", "is_demo"]
+    d = {k: d.get(k) for k in keys}
+    if om_id:
+        d.pop("is_demo")
+    return _insert_or_update("om_costs", d, om_id, path)
+
+
+def delete_om_cost(om_id: int, path=None):
+    execute("DELETE FROM om_costs WHERE id=?", (om_id,), path)
+
+
+def list_om_costs(site_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT o.*, s.name AS site_name, e.name AS equipment_name FROM om_costs o
+             JOIN sites s ON s.id=o.site_id LEFT JOIN equipment_systems e ON e.id=o.equipment_id"""
+    params = []
+    if site_id:
+        sql += " WHERE o.site_id=?"
+        params.append(site_id)
+    return query_df(sql + " ORDER BY o.year, s.name", params, path)
+
+
+def upsert_energy_usage(data: dict, path=None) -> None:
+    d = dict(data)
+    if not d.get("site_id"):
+        raise ValidationError("'사업장' 을 선택해야 합니다.")
+    y = _year(d.get("year"))
+    vals = [_nonneg(d.get(f), lab) for f, lab in [("electricity_mwh", "전력 사용량"), ("lng_mwh", "LNG 사용량"), ("water_m3", "용수 사용량")]]
+    if all(v is None for v in vals):
+        raise ValidationError("사용량을 하나 이상 입력해야 합니다.")
+    execute("""INSERT INTO energy_usage(site_id, year, electricity_mwh, lng_mwh, water_m3, is_demo) VALUES (?,?,?,?,?,?)
+               ON CONFLICT(site_id, year) DO UPDATE SET electricity_mwh=excluded.electricity_mwh,
+               lng_mwh=excluded.lng_mwh, water_m3=excluded.water_m3""", (d["site_id"], y, *vals, int(d.get("is_demo") or 0)), path)
+
+
+def upsert_energy_cost(site_id: int, year, electricity, lng, water, path=None) -> None:
+    y = _year(year)
+    v = [_nonneg(x, lab) or 0.0 for x, lab in [(electricity, "전력 비용"), (lng, "LNG 비용"), (water, "용수 비용")]]
+    execute("""INSERT INTO energy_costs(site_id, year, electricity_cost, lng_cost, water_cost) VALUES (?,?,?,?,?)
+               ON CONFLICT(site_id, year) DO UPDATE SET electricity_cost=excluded.electricity_cost,
+               lng_cost=excluded.lng_cost, water_cost=excluded.water_cost""", (site_id, y, *v), path)
+
+
+def list_energy_usage(site_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT u.*, s.name AS site_name FROM energy_usage u JOIN sites s ON s.id=u.site_id"
+    params = []
+    if site_id:
+        sql += " WHERE u.site_id=?"
+        params.append(site_id)
+    return query_df(sql + " ORDER BY u.year", params, path)
+
+
+def upsert_replacement_plan(data: dict, path=None) -> int:
+    d = dict(data)
+    if not d.get("equipment_id"):
+        raise ValidationError("'설비' 를 선택해야 합니다.")
+    d["strategy"] = _choice(d.get("strategy"), REPLACEMENT_STRATEGIES, "대응 전략")
+    d["planned_year"] = _year(d.get("planned_year"), "계획 연도", required=d["strategy"] != "유지")
+    d["estimated_cost"] = _nonneg(d.get("estimated_cost"), "예상 비용")
+    d["criticality"] = _int15(d.get("criticality") or 3, "중요도")
+    d["status"] = _choice(d.get("status") or "계획", PLAN_STATUSES, "계획 상태")
+    if d["status"] == "투자사업 전환" and not d.get("project_id"):
+        raise ValidationError("'투자사업 전환' 상태는 연결할 투자사업이 필요합니다.")
+    keys = ["equipment_id", "strategy", "planned_year", "estimated_cost", "criticality", "status", "project_id", "rationale"]
+    vals = [d.get(k) for k in keys]
+    return execute(f"""INSERT INTO replacement_plans({','.join(keys)}) VALUES ({','.join('?' * len(keys))})
+                       ON CONFLICT(equipment_id) DO UPDATE SET {','.join(f'{k}=excluded.{k}' for k in keys[1:])}""", vals, path)
+
+
+def delete_replacement_plan(equipment_id: int, path=None):
+    execute("DELETE FROM replacement_plans WHERE equipment_id=?", (equipment_id,), path)
+
+
+def list_replacement_plans(path=None) -> pd.DataFrame:
+    return query_df("""SELECT r.*, p.name AS project_name FROM replacement_plans r
+                       LEFT JOIN projects p ON p.id=r.project_id""", path=path)
