@@ -4,7 +4,7 @@ import streamlit as st
 from components.tables import numfmt
 
 import config
-from components.forms import next_steps, site_form
+from components.forms import na_text, next_steps, opt_int, site_form
 from components.kpi_cards import fmt_money, kpi_row
 from components.sidebar import demo_tag, page_header, section, setup_page
 from database import db
@@ -44,12 +44,22 @@ with tab_list:
             if chosen:
                 mask &= sites[col].isin(chosen)
         view = sites[mask]
-        view = view.assign(구분=view.is_demo.map({1: "DEMO", 0: "사용자"}))
+        view = view.assign(구분=view.is_demo.map({1: "DEMO", 0: "사용자"}),
+                           completion_year=[na_text(opt_int(v)) for v in view.completion_year],
+                           aging_score=[na_text(opt_int(v)) for v in view.aging_score])
         st.dataframe(view[["구분", "name", "country", "city", "industry", "facility_type", "gfa_m2", "completion_year",
                            "status", "aging_score", "project_count"]].rename(columns={
             "name": "사업장명", "country": "국가", "city": "도시", "industry": "산업", "facility_type": "시설유형",
             "gfa_m2": "연면적(m²)", "completion_year": "준공연도", "status": "운영상태", "aging_score": "노후도",
             "project_count": "프로젝트"}), hide_index=True, use_container_width=True, column_config=numfmt())
+        chk = sites[(sites.completion_year == 2000) & (sites.aging_score == 3)]
+        if len(chk):
+            with st.expander(f"Needs Review (확인 필요) — {len(chk)}건: 준공연도 2000 · 노후도 3"):
+                st.caption("이전 버전 입력 화면의 기본값(준공연도 2000, 노후도 3)과 같은 조합입니다. 실제 값인지 확인해 주세요. "
+                           "자동으로 수정하지 않습니다 — 모르는 값이면 아래 Edit Site 에서 Unknown (모름) 으로 바꿔 저장하세요.")
+                st.dataframe(chk[["name", "country", "completion_year", "aging_score"]].rename(columns={
+                    "name": "사업장명", "country": "국가", "completion_year": "준공연도", "aging_score": "노후도"}),
+                    hide_index=True, use_container_width=True)
 
         section("Site Detail")
         ids = sites.id.tolist()
@@ -68,7 +78,8 @@ with tab_list:
             {"label": "위치", "value": f"{s['country']}", "sub": s["city"] or ""},
             {"label": "산업 / 시설", "value": s["facility_type"] or "—", "sub": s["industry"] or ""},
             {"label": "연면적", "value": fmt_money(s["gfa_m2"]), "unit": "m²", "sub": f"대지 {fmt_money(s['site_area_m2'])} m²"},
-            {"label": "준공 / 노후도", "value": f"{s['completion_year'] or '—'}", "sub": f"노후도 {s['aging_score']}/5 · {s['status']}"},
+            {"label": "준공 / 노후도", "value": f"{na_text(s['completion_year'])}",
+             "sub": f"노후도 {na_text(s['aging_score']) if na_text(s['aging_score']) == '미입력' else str(s['aging_score']) + '/5'} · {s['status']}"},
             {"label": "관련 투자 CAPEX", "value": fmt_money(cap.total), "unit": config.MONEY_UNIT, "sub": f"{len(projs)}개 프로젝트"},
         ])
         c1, c2, c3 = st.columns(3)

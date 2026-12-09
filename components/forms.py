@@ -14,6 +14,31 @@ def _idx(options, value, default=0):
         return default
 
 
+UNKNOWN = "Unknown (모름)"
+UNKNOWN_HINT = "Unknown (모름) — 비워 두기"
+
+
+def opt_int(v):
+    """None/NaN/'' -> None, otherwise int. Keeps NULL as NULL in edit forms."""
+    if v is None or v == "" or (isinstance(v, float) and v != v):
+        return None
+    return int(v)
+
+
+def score_select(col, label, current, key=None, help=None):
+    """1~5 score with an explicit Unknown option (default when NULL). Returns None or int."""
+    opts = [UNKNOWN, 1, 2, 3, 4, 5]
+    cur = opt_int(current)
+    v = col.selectbox(label, opts, index=opts.index(cur) if cur in opts else 0, key=key,
+                      help=help or "모르면 Unknown (모름) 을 그대로 두세요 — 미입력으로 저장되며 임의 값이 들어가지 않습니다")
+    return None if v == UNKNOWN else int(v)
+
+
+def na_text(v, missing="미입력"):
+    """Display helper: NULL -> '미입력' (or given text) instead of None/nan."""
+    return missing if (v is None or v == "" or (isinstance(v, float) and v != v)) else v
+
+
 MORE = "Additional Information (추가 정보·선택)"
 
 
@@ -47,9 +72,9 @@ def site_form(key: str, site: dict | None = None):
             gfa = c3.number_input("Gross Floor Area (연면적, m²)", min_value=0.0, value=float(s.get("gfa_m2") or 0), step=100.0,
                                   help="모든 층 바닥면적의 합. 면적당 투자비·에너지 분석에 쓰입니다")
             floors = c1.number_input("Floors (층수)", min_value=0, value=int(s.get("floors") or 0), step=1)
-            year = c2.number_input("Completion Year (준공연도)", min_value=1900, max_value=2100, value=int(s.get("completion_year") or 2000),
-                                   help="건물이 완공된 해. 노후도·교체 시점 판단에 쓰입니다")
-            aging = c3.slider("Aging Level (시설 노후도: 1 양호 ~ 5 매우 노후)", 1, 5, int(s.get("aging_score") or 3))
+            year = c2.number_input("Completion Year (준공연도)", min_value=1900, max_value=2100, value=opt_int(s.get("completion_year")),
+                                   placeholder=UNKNOWN_HINT, help="건물이 완공된 해. 모르면 비워 두세요 (미입력으로 저장)")
+            aging = score_select(c3, "Aging Level (시설 노후도: 1 양호 ~ 5 매우 노후)", s.get("aging_score"))
             equip = st.text_area("Major Equipment (기존 주요 설비)", s.get("existing_equipment") or "",
                                  placeholder="예: 냉동기 3대, 보일러 2대, 변압기 2,000kVA")
             util = st.text_area("Utility Capacity (기존 유틸리티 공급능력)", s.get("utility_capacity") or "",

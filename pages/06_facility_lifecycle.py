@@ -10,6 +10,7 @@ import config
 from components import lcc_view
 from components.charts import PALETTE, style
 from components.format import krw, num, pct
+from components.forms import na_text, opt_int
 from components.kpi_cards import kpi_row
 from components.sidebar import card_header, global_filter, page_header, section, setup_page
 from database import db
@@ -117,17 +118,29 @@ with tab_a:
         t = A.sort_values(["risk", "remaining_life"], ascending=[False, True])
         st.dataframe(pd.DataFrame({
             "구분": t.is_demo.map({1: "DEMO", 0: "USER"}), "사업장": t.site_name.str.replace("[DEMO] ", "", regex=False), "설비": t.name,
-            "분류": t.type_name, "설치": t.install_year, "사용연수": t.age, "내용연수": t.design_life_years, "잔존수명": t.remaining_life,
-            "수명 상태": t.life_state, "상태(1~5)": t.condition_score, "중요도": t.criticality, "Risk": t.risk, "등급": t.risk_level,
+            "분류": t.type_name, "설치": [na_text(opt_int(v)) for v in t.install_year], "사용연수": [na_text(opt_int(v)) for v in t.age],
+            "내용연수": [na_text(opt_int(v)) for v in t.design_life_years],
+            "잔존수명": [na_text(opt_int(v), "판단불가") for v in t.remaining_life],
+            "수명 상태": [f"{v} (설치연도·내용연수 미입력)" if v == "판단불가" else v for v in t.life_state],
+            "상태(1~5)": [na_text(opt_int(v)) for v in t.condition_score],
+            "중요도": [f"{int(c)}" if nv(stg) else f"{int(c)} (가정)" for c, stg in zip(t.criticality, t.strategy)],
+            "Risk": [na_text(opt_int(v), "판단불가 (상태 미입력)") for v in t.risk], "등급": [na_text(v, "판단불가") for v in t.risk_level],
             "전략": t.strategy.fillna("미수립"), "계획연도": t.plan_year, "연도 근거": t.year_source, "교체비": t.cost, "비용 근거": t.cost_source,
             "연 유지관리비": t.annual_om, "유지비/교체비(%)": t.om_ratio, "상태": t.plan_status.fillna("—"), "연결 투자사업": t.project_name.fillna("—")}),
             hide_index=True, use_container_width=True, column_config={
-                "교체비": MONEY, "연 유지관리비": MONEY, "설치": st.column_config.NumberColumn(format="%d"),
-                "계획연도": st.column_config.NumberColumn(format="%d"),
+                "교체비": MONEY, "연 유지관리비": MONEY, "계획연도": st.column_config.NumberColumn(format="%d"),
                 "유지비/교체비(%)": st.column_config.NumberColumn(format="%.1f", help="연간 유지관리비 / 교체비 × 100 — 높을수록 교체 검토")})
         overdue_plan = A[(A.plan_year.notna()) & (A.year_source == "계획") & (A.plan_year < CY) & (A.plan_status != "완료")]
         for r in overdue_plan.itertuples():
             st.warning(f"계획 연도 경과: {r.name} — 계획 {int(r.plan_year)}년, 상태 '{r.plan_status}'. 계획 갱신 또는 투자사업 전환이 필요합니다.")
+        n_assumed = int(t.strategy.isna().sum())
+        if n_assumed:
+            st.info(f"Criticality not entered (중요도 미입력) {n_assumed}건 — 위험도(Risk) 계산에서 **보통(3)으로 가정**했습니다 "
+                    "(표의 '3 (가정)'). 아래 교체계획에서 중요도를 입력하면 실제 값으로 계산됩니다.")
+        n_nocond = int(t.condition_score.isna().sum())
+        if n_nocond:
+            st.info(f"Condition not entered (설비 상태 미입력) {n_nocond}건 — 위험도는 임의로 산정하지 않고 '판단불가'로 표시합니다. "
+                    "Engineering Review 의 설비 등록·수정에서 상태를 입력하세요.")
         st.markdown('<div class="note">Lifecycle Risk = 설비 상태(1 양호~5 불량) × 중요도(1~5, 교체계획에서 입력, 미입력 시 3) · 15 이상 Critical · '
                     '교체비는 교체계획 예상 비용 → 설비 대장 교체비 순으로 사용하고, 둘 다 없으면 미산정으로 표시합니다.</div>', unsafe_allow_html=True)
 
@@ -145,7 +158,8 @@ with tab_a:
             yr = f2.number_input("계획 연도", 1950, 2100, value=int(r.plan_year) if nv(r.plan_year) else None, placeholder="미정")
             cost = f3.number_input(f"예상 비용 ({C.MONEY_UNIT})", 0.0, value=float(r.cost) if r.cost_source == "계획" else None,
                                    placeholder="미입력 시 설비 대장 교체비 사용")
-            crit = f4.slider("중요도 (생산·운영 영향)", 1, 5, int(r.criticality))
+            crit = f4.slider("중요도 (생산·운영 영향)", 1, 5, int(r.criticality),
+                             help=None if nv(r.strategy) else "아직 입력되지 않아 보통(3)으로 표시됩니다. 확인 후 조정해 저장하세요.")
             g1, g2 = st.columns(2)
             stt = g1.selectbox("계획 상태", db.PLAN_STATUSES, index=db.PLAN_STATUSES.index(r.plan_status) if nv(r.plan_status) else 0)
             popts = [None] + projects.id.tolist()

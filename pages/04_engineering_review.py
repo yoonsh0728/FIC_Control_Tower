@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from components.tables import numfmt
+from components.forms import UNKNOWN_HINT, na_text, opt_int, score_select
 import config
 from components.charts import PALETTE, style
 from components.kpi_cards import fmt_money, kpi_row
@@ -223,11 +224,12 @@ with tab_equip:
             rows.append({"id": x.id, "분류": x.type_name, "핵심": "●" if x.is_core else "", "설비명": x.name,
                          "기존 용량": x.existing_capacity, "필요 용량": x.required_capacity, "단위": x.capacity_unit,
                          "용량 부족": a["capacity_gap"] if (a["capacity_gap"] or 0) > 0 else None,
-                         "사용연수": a["age"], "내용연수": x.design_life_years, "상태(1~5)": x.condition_score,
+                         "사용연수": na_text(a["age"]), "내용연수": na_text(nn(x.design_life_years)), "상태(1~5)": na_text(nn(x.condition_score)),
                          "초기 투자비": x.capex_estimate, "연간 에너지비": x.annual_energy_cost,
                          "연간 유지관리비": x.annual_maintenance_cost, "예상 교체비": x.replacement_cost,
                          "예상 절감액": x.expected_savings, "단순 회수(년)": a["simple_payback"],
-                         "판정": a["need"], "근거": ", ".join(a["reasons"]) or "—"})
+                         "판정": a["need"], "근거": ", ".join(a["reasons"]) or
+                         ("용량·설치연도·상태 미입력 — 입력 후 판정됩니다" if a["need"] == "판단불가" else "—")})
         er = pd.DataFrame(rows)
         need = (er.판정 == "교체·증설 필요").sum()
         kpi_row([{"label": "등록 설비", "value": len(er), "sub": f"핵심 설비 {int((er.핵심 == '●').sum())}건"},
@@ -240,6 +242,14 @@ with tab_equip:
         st.dataframe(er.drop(columns="id"), hide_index=True, use_container_width=True,
                      column_config={c: st.column_config.NumberColumn(format="localized") for c in money}
                                    | {"단순 회수(년)": st.column_config.NumberColumn(format="%.1f")})
+        chk = eq[(eq.install_year == 2010) & (eq.design_life_years == 15) & (eq.condition_score == 3)]
+        if len(chk):
+            with st.expander(f"Needs Review (확인 필요) — {len(chk)}건: 설치연도 2010 · 내용연수 15 · 상태 3"):
+                st.caption("이전 버전 입력 화면의 기본값(2010 · 15년 · 3)과 같은 조합입니다. 실제 값인지 확인해 주세요. "
+                           "자동으로 수정하지 않습니다 — 모르는 값이면 아래 Register / Edit Equipment 에서 Unknown (모름) 으로 바꿔 저장하세요.")
+                st.dataframe(chk[["name", "type_name", "install_year", "design_life_years", "condition_score"]].rename(columns={
+                    "name": "설비명", "type_name": "분류", "install_year": "설치연도", "design_life_years": "내용연수",
+                    "condition_score": "상태"}), hide_index=True, use_container_width=True)
         g1, g2 = st.columns(2)
         cap_df = er.dropna(subset=["기존 용량", "필요 용량"]).copy()
         if len(cap_df):
@@ -275,9 +285,11 @@ with tab_equip:
         status = c3.text_input("기존 설비 현황", x.get("current_status") or "")
         ec = c1.number_input("기존 설비 용량", min_value=0.0, value=nv(x.get("existing_capacity")), placeholder="—")
         rc = c2.number_input("필요 설비 용량", min_value=0.0, value=nv(x.get("required_capacity")), placeholder="—")
-        cond = c3.slider("설비 상태 (1 양호 ~ 5 불량)", 1, 5, int(nv(x.get("condition_score")) or 3))
-        yr = c1.number_input("설치연도", min_value=1950, max_value=2100, value=int(nv(x.get("install_year")) or 2010))
-        life = c2.number_input("내용연수 (년)", min_value=1, max_value=60, value=int(nv(x.get("design_life_years")) or 15))
+        cond = score_select(c3, "Condition (설비 상태: 1 양호 ~ 5 불량)", x.get("condition_score"))
+        yr = c1.number_input("Install Year (설치연도)", min_value=1950, max_value=2100, value=opt_int(x.get("install_year")),
+                             placeholder=UNKNOWN_HINT, help="모르면 비워 두세요 — 잔존수명은 '판단불가'로 표시됩니다")
+        life = c2.number_input("Design Life (내용연수, 년)", min_value=1, max_value=60, value=opt_int(x.get("design_life_years")),
+                               placeholder=UNKNOWN_HINT, help="모르면 비워 두세요 — 잔존수명은 '판단불가'로 표시됩니다")
         st.markdown(f'<div class="field-l">투자 경제성 ({config.MONEY_LABEL}) — 미확정은 비워두세요</div>', unsafe_allow_html=True)
         d1, d2, d3, d4, d5 = st.columns(5)
         capex = d1.number_input("초기 투자비", min_value=0.0, value=nv(x.get("capex_estimate")), placeholder="—")
