@@ -4,7 +4,7 @@ import streamlit as st
 from components.tables import numfmt
 
 import config
-from components.forms import site_form
+from components.forms import next_steps, site_form
 from components.kpi_cards import fmt_money, kpi_row
 from components.sidebar import demo_tag, page_header, section, setup_page
 from database import db
@@ -18,6 +18,15 @@ page_header("Facility Intelligence", "사업장(현장)을 등록하고 기본 �
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):
     _flash.success(msg)
+_next = st.empty()
+if st.session_state.pop("next_steps", None) == "site":
+    next_steps(_next, "방금 등록한 사업장으로 이어서 작업하세요", [
+        ("pages/03_investment_planning.py", "Add Investment Project (투자사업 추가)",
+         "New (신규 등록) 탭에서 이 사업장이 미리 선택되어 있습니다"),
+        ("pages/04_engineering_review.py", "Register Equipment (설비 등록)",
+         "Equipment Review (설비 투자 검토) 탭에서 설비를 등록합니다"),
+        ("pages/06_facility_lifecycle.py", "Enter O&M · Energy (유지보수비·에너지 입력)",
+         "준공 후 운영 데이터를 쌓아 교체 시점을 분석합니다")])
 
 sites = db.list_sites()
 tab_list, tab_global, tab_new, tab_edit, tab_types = st.tabs(["Overview (사업장 현황)", "Global Compare (국가별 비교·환율)", "New (신규 등록)", "Edit (수정·삭제)", "Categories (분류 관리)"])
@@ -130,6 +139,7 @@ with tab_new:
             new_id = db.create_site(data)
             st.session_state["selected_site_id"] = new_id
             st.session_state["flash"] = f"사업장 '{data['name']}' 이(가) 등록되었습니다. (ID {new_id})"
+            st.session_state["next_steps"] = "site"
             st.rerun()
         except db.ValidationError as e:
             st.error(str(e))

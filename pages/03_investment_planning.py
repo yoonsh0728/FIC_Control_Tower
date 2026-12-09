@@ -7,7 +7,7 @@ from components.tables import numfmt
 
 import config
 from components.charts import donut, style
-from components.forms import project_form
+from components.forms import next_steps, project_form
 from components.kpi_cards import fmt_money, kpi_row
 from components.sidebar import demo_tag, page_header, section, setup_page
 from database import db
@@ -22,6 +22,15 @@ page_header("Investment Planning", "투자사업을 만들고 투자비(CAPEX)�
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):
     _flash.success(msg)
+_next = st.empty()
+if st.session_state.pop("next_steps", None) == "project":
+    next_steps(_next, "방금 등록한 투자사업으로 이어서 작업하세요", [
+        (None, "Enter CAPEX (투자비 입력)",
+         "Project Detail (투자사업 상세) 탭 → CAPEX (투자비) 탭에서 항목을 추가합니다"),
+        (None, "Compare Alternatives (대안 비교)",
+         "같은 화면의 Alternatives (투자 대안 비교) 탭에서 A·B·C안을 비교합니다"),
+        ("pages/05_project_management.py", "Manage Contract · Schedule (계약·일정 관리)",
+         "착수 후 계약·변경·일정·집행을 관리합니다")])
 
 sites, projects = db.list_sites(), db.list_projects()
 if sites.empty:
@@ -52,6 +61,7 @@ with tab_new:
             pid = db.create_project(data)
             st.session_state["selected_project_id"] = pid
             st.session_state["flash"] = f"투자사업 '{data['name']}' 등록 완료 (ID {pid}). 상세 탭에서 CAPEX를 입력하세요."
+            st.session_state["next_steps"] = "project"
             st.rerun()
         except db.ValidationError as e:
             st.error(str(e))

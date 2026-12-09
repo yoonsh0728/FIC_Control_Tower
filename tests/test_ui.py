@@ -42,9 +42,9 @@ def test_all_pages_render(app, page):
 def test_register_site_via_ui(app):
     at = run("pages/02_facility_portfolio.py")
     by = lambda lab: [t for t in at.text_input if t.label == lab][0]   # first match = new_site form
-    by("사업장명 *").input("Austin Semiconductor Fab")
-    by("국가 *").input("USA")
-    by("도시").input("Austin")
+    by("Site Name (사업장명) *").input("Austin Semiconductor Fab")
+    by("Country (국가) *").input("USA")
+    by("City (도시)").input("Austin")
     submit = [b for b in at.button if b.label == "저장" and b.form_id == "new_site"][0]
     submit.click()
     at.run()
@@ -69,7 +69,7 @@ def test_investment_detail_and_alternatives(app):
 def test_edit_site_via_ui(app):
     at = run("pages/02_facility_portfolio.py")
     # edit tab form: inputs after the 3 text inputs of the new-site form
-    name_inputs = [t for t in at.text_input if t.label == "사업장명 *"]
+    name_inputs = [t for t in at.text_input if t.label == "Site Name (사업장명) *"]
     target = name_inputs[1]
     old = target.value
     target.input(old + " (Rev.1)")
@@ -81,8 +81,8 @@ def test_edit_site_via_ui(app):
 
 def test_register_project_via_ui(app):
     at = run("pages/03_investment_planning.py")
-    [t for t in at.text_input if t.label == "투자사업명 *"][0].input("Compressed Air Upgrade")
-    [n for n in at.number_input if n.label == "승인예산"][0].set_value(2500.0)
+    [t for t in at.text_input if t.label == "Project Name (투자사업명) *"][0].input("Compressed Air Upgrade")
+    [n for n in at.number_input if n.label == "Approved Budget (승인예산)"][0].set_value(2500.0)
     [b for b in at.button if b.label == "저장"][0].click()
     at.run()
     assert not at.exception
