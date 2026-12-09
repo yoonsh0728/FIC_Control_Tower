@@ -13,7 +13,7 @@ from database import db
 from services import utility_calculator as uc
 
 setup_page("Engineering Review")
-page_header("Engineering Review", "유틸리티 수요·공급능력, 설비 투자 적정성, 설계 대안에 대한 발주처 기술검토", "MODULE 04")
+page_header("Engineering Review", "전력·용수 등 공급능력이 충분한지, 설비와 설계안이 적절한지 검토합니다", "MODULE 04", ko="기술 검토")
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):
@@ -55,7 +55,7 @@ def capacity_of(review_row) -> uc.CapacityResult:
         None if pd.isna(review_row.power_factor) else review_row.power_factor)
 
 
-tab_util, tab_equip, tab_design, tab_types = st.tabs(["유틸리티 수요 · 용량", "설비 투자 검토", "설계 대안 검토", "설비 분류 관리"])
+tab_util, tab_equip, tab_design, tab_types = st.tabs(["Utility Capacity (유틸리티 수요·용량)", "Equipment Review (설비 투자 검토)", "Design Options (설계 대안 검토)", "Equipment Types (설비 분류 관리)"])
 
 # ===================================================================== Utility
 with tab_util:

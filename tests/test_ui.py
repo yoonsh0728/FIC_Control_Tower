@@ -181,8 +181,9 @@ def test_backup_panel_and_auto_demo(tmp_path, monkeypatch):
 def test_menu_labels_final_names(app):
     """Sidebar menu: final names and order (Facility Intelligence replaces Facility Portfolio)."""
     from components.sidebar import NAV
-    assert [label for _, label, _ in NAV] == ["Executive Dashboard", "Facility Intelligence", "Investment Planning",
-                                             "Engineering Review", "Project Management", "Facility Lifecycle"]
+    assert [label for _, label, _ in NAV] == ["Dashboard (종합 현황)", "Facility Intelligence (시설 현황)",
+                                             "Investment Planning (투자 계획)", "Engineering Review (기술 검토)",
+                                             "Project Management (사업 관리)", "Facility Lifecycle (설비·운영 관리)"]
     at = run("pages/02_facility_portfolio.py")
     labels = [e.proto.label for e in at.sidebar.get("page_link")]
     assert labels[:6] == [label for _, label, _ in NAV]

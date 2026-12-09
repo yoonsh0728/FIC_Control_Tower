@@ -76,7 +76,7 @@ def _study_detail(sid: int, key: str, sites, projects):
     st.markdown(f'#### {stdy["title"]} {demo_tag(stdy["is_demo"])}', unsafe_allow_html=True)
     st.caption(f"사업장 {stdy['site_name']} · 투자사업 {stdy['project_name'] or '—'} · 설비 {stdy['equipment_name'] or '—'}")
 
-    t_res, t_cf, t_sens, t_in, t_set = st.tabs(["결과 요약", "연도별 현금흐름", "민감도", "대안 입력", "분석 조건"])
+    t_res, t_cf, t_sens, t_in, t_set = st.tabs(["Results (결과 요약)", "Cash Flow (연도별 현금흐름)", "Sensitivity (민감도)", "Alternatives (대안 입력)", "Assumptions (분석 조건)"])
 
     # ------------------------------------------------------------------ assumptions
     with t_set:

@@ -19,7 +19,7 @@ t1, t2 = st.columns([4, 1], vertical_alignment="bottom")
 q = t1.text_input("검색", placeholder="Search projects, facilities, or locations…", label_visibility="collapsed", key="dash_q")
 PERIODS = {"Last 12 Months": 12, "Last 6 Months": 6, "Last 3 Months": 3, "All Periods": None}
 period = t2.selectbox("기간", list(PERIODS), label_visibility="collapsed", key="dash_period")
-page_header("Executive Dashboard", "Total Facility Investment &amp; Project Portfolio Overview · 전사 시설투자 통합 현황", "Module 01")
+page_header("Dashboard", "전체 사업장의 투자비·사업 진행·설비 상태를 한눈에 봅니다", "Module 01", ko="종합 현황")
 
 if q:
     res = dd.search(q)

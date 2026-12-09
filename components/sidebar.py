@@ -163,15 +163,22 @@ div.st-key-card, [class*="st-key-card"] {{ background:#fff; border:1px solid {C.
 label p {{ font-size:12.5px !important; color:#344054; font-weight:500; }}
 [data-testid="stDataFrame"] {{ border:1px solid {C.RULE}; border-radius:8px; overflow:hidden; background:#fff; }}
 .stTextInput input {{ background:#fff; }}
+.ko {{ word-break:keep-all; font-size:.72em; font-weight:500; color:#667085; letter-spacing:0; white-space:nowrap; }}
+.ph h1 .ko {{ font-size:.62em; color:#5B6B82; margin-left:4px; }}
+.kc .l .ko {{ font-size:.92em; color:#8A96A8; }}
+.kc .l .tip {{ color:#98A2B3; font-size:11px; cursor:help; }}
+.stTabs [data-baseweb="tab"] p {{ font-size:13px; }}
+[data-testid="stSidebar"] [data-testid="stPageLink"] a, [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {{ height:auto !important; min-height:40px; }}
+[data-testid="stSidebar"] [data-testid="stPageLink"] span, [data-testid="stSidebar"] [data-testid="stPageLink"] p {{ white-space:normal !important; overflow:visible !important; text-overflow:clip !important; line-height:1.3; word-break:keep-all; }}
 </style>
 """
 
-NAV = [("pages/01_dashboard.py", "Executive Dashboard", ":material/space_dashboard:"),
-       ("pages/02_facility_portfolio.py", "Facility Intelligence", ":material/apartment:"),
-       ("pages/03_investment_planning.py", "Investment Planning", ":material/request_quote:"),
-       ("pages/04_engineering_review.py", "Engineering Review", ":material/engineering:"),
-       ("pages/05_project_management.py", "Project Management", ":material/assignment:"),
-       ("pages/06_facility_lifecycle.py", "Facility Lifecycle", ":material/autorenew:")]
+from components.terms import MENU, bi, bi_html, section_title
+
+ICONS = {"pages/01_dashboard.py": ":material/space_dashboard:", "pages/02_facility_portfolio.py": ":material/apartment:",
+         "pages/03_investment_planning.py": ":material/request_quote:", "pages/04_engineering_review.py": ":material/engineering:",
+         "pages/05_project_management.py": ":material/assignment:", "pages/06_facility_lifecycle.py": ":material/autorenew:"}
+NAV = [(path, bi(en, ko), ICONS[path]) for path, en, ko in MENU]
 
 
 def mask_db_url(url: str) -> str:
@@ -274,7 +281,7 @@ def render_sidebar():
                     '<i style="height:19px"></i></div><div><div class="name">FIC Control Tower</div>'
                     '<div class="bsub">Facility Investment &amp;<br>Construction Control Tower</div></div></div>',
                     unsafe_allow_html=True)
-        st.markdown('<div class="nav-label">Menu</div>', unsafe_allow_html=True)
+        st.markdown('<div class="nav-label">Menu · 메뉴</div>', unsafe_allow_html=True)
         for path, label, ic in NAV:
             st.page_link(path, label=label, icon=ic)
 
@@ -293,17 +300,17 @@ def render_sidebar():
         st.selectbox("사업장", site_opts, key="gv_site", label_visibility="collapsed",
                      format_func=lambda i: "전체 사업장" if i is None else sub.set_index("id").name[i])
 
-        with st.expander("Demo data", expanded=False):
+        with st.expander("Demo Data (샘플 데이터)", expanded=False):
             if db.has_demo_data():
                 st.caption("[DEMO] 데이터는 가상값이며 사용자 입력과 분리 저장됩니다.")
-                if st.button("Demo data 삭제", key="del_demo", use_container_width=True):
+                if st.button("Delete Demo Data (샘플 삭제)", key="del_demo", use_container_width=True):
                     db.delete_demo_data()
                     st.rerun()
-            elif st.button("Demo data 로드", key="load_demo", use_container_width=True):
+            elif st.button("Load Demo Data (샘플 불러오기)", key="load_demo", use_container_width=True):
                 seed_data.seed()
                 st.rerun()
 
-        with st.expander("데이터 백업 · 복원", expanded=False):
+        with st.expander("Backup (데이터 백업·복원)", expanded=False):
             data_backup_panel()
 
         st.markdown('<div class="user-box"><div class="av">DU</div><div><div class="un">DEMO USER</div>'
@@ -363,22 +370,22 @@ def data_as_of() -> str:
         return "—"
 
 
-def page_header(title: str, subtitle: str = "", code: str = ""):
+def page_header(title: str, subtitle: str = "", code: str = "", ko: str = ""):
     gf = global_filter()
     scope = "Global" if gf["country"] == "All" else gf["country"]
     st.markdown(
-        f'<div class="ph"><div><div class="crumb">{code + " · " if code else ""}{scope} view</div><h1>{title}</h1>'
+        f'<div class="ph"><div><div class="crumb">{code + " · " if code else ""}{scope} view</div><h1>{bi_html(title, ko) if ko else title}</h1>'
         f'<div class="sub">{subtitle}</div></div>'
         f'<div class="meta">{icon("calendar", 18, config.MUTED)}<div>Today <b>{date.today():%Y-%m-%d}</b><br>'
         f'Data as of <b>{data_as_of()}</b> UTC</div></div></div>', unsafe_allow_html=True)
 
 
 def section(title: str, note: str = ""):
-    st.markdown(f'<div class="sh">{title}<span>{note}</span></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="sh"><div>{section_title(title)}</div><span>{note}</span></div>', unsafe_allow_html=True)
 
 
 def card_header(title: str, note: str = ""):
-    st.markdown(f'<div class="card-h"><span class="t">{title}</span><span class="s">{note}</span></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="card-h"><span class="t">{section_title(title)}</span><span class="s">{note}</span></div>', unsafe_allow_html=True)
 
 
 def demo_tag(is_demo) -> str:

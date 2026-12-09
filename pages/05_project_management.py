@@ -18,7 +18,7 @@ from services import project_control as pcx
 
 C = config
 setup_page("Project Management")
-page_header("Project Management", "발주·계약, 설계변경 투자비 영향, 일정·마일스톤, EVM 원가·공정 관리, 리스크, 의사결정, 월간 보고", "MODULE 05")
+page_header("Project Management", "계약·변경·일정·비용 집행·리스크를 관리하고 월간 보고서를 만듭니다", "MODULE 05", ko="사업 관리")
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):
@@ -124,7 +124,7 @@ for kind, val, m in B["checks"]:
         db.sync_project_controls(pid, contract_amount=val if kind == "contract" else None, change_amount=val if kind == "change" else None)
         flash("대장 합계를 프로젝트 관리값에 반영했습니다.")
 
-tabs = st.tabs(["원가·EVM", "발주·계약", "설계변경", "일정·마일스톤", "집행 계획·실적", "리스크", "의사결정", "월간 보고서"])
+tabs = st.tabs(["Cost & EVM (원가·성과 관리)", "Contracts (발주·계약)", "Change Orders (설계변경)", "Schedule (일정·마일스톤)", "Spending (집행 계획·실적)", "Risks (리스크)", "Decisions (의사결정)", "Monthly Report (월간 보고서)"])
 
 # ================================================================ 1. Cost & EVM
 with tabs[0]:

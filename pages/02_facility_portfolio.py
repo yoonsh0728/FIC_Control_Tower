@@ -12,7 +12,7 @@ from services.capex_calculator import calculate_capex
 from services.portfolio_metrics import project_controls
 
 setup_page("Facility Intelligence")
-page_header("Facility Intelligence", "국내외 사업장 및 시설 정보 통합 관리", "MODULE 02")
+page_header("Facility Intelligence", "사업장(현장)을 등록하고 기본 정보를 관리합니다 — 모든 분석의 출발점", "MODULE 02", ko="시설 현황")
 
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()
@@ -20,7 +20,7 @@ if msg := st.session_state.pop("flash", None):
     _flash.success(msg)
 
 sites = db.list_sites()
-tab_list, tab_global, tab_new, tab_edit, tab_types = st.tabs(["사업장 현황", "Global 비교 · 통화", "신규 등록", "수정 · 삭제", "분류 관리"])
+tab_list, tab_global, tab_new, tab_edit, tab_types = st.tabs(["Overview (사업장 현황)", "Global Compare (국가별 비교·환율)", "New (신규 등록)", "Edit (수정·삭제)", "Categories (분류 관리)"])
 
 with tab_list:
     if sites.empty:

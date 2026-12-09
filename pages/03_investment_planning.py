@@ -17,7 +17,7 @@ from services.capex_calculator import calculate_capex
 from services.portfolio_metrics import project_controls
 
 setup_page("Investment Planning")
-page_header("Investment Planning", "투자 필요성, CAPEX, 투자 대안 비교 및 우선순위 판단", "MODULE 03")
+page_header("Investment Planning", "투자사업을 만들고 투자비(CAPEX)를 계산하며, 여러 대안 중 가장 유리한 안을 고릅니다", "MODULE 03", ko="투자 계획")
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):
@@ -28,7 +28,7 @@ if sites.empty:
     st.warning("먼저 Facility Intelligence 에서 사업장을 등록하세요. 투자사업은 반드시 사업장에 연결됩니다.")
     st.stop()
 
-tab_list, tab_new, tab_detail, tab_lcc = st.tabs(["투자사업 목록", "신규 등록", "투자사업 상세", "LCC · 경제성 분석"])
+tab_list, tab_new, tab_detail, tab_lcc = st.tabs(["Projects (투자사업 목록)", "New (신규 등록)", "Project Detail (투자사업 상세)", "Life Cycle Cost (생애주기 비용·경제성)"])
 
 with tab_list:
     if projects.empty:
@@ -75,7 +75,7 @@ with tab_detail:
     st.markdown(f"#### {p['name']} {demo_tag(p['is_demo'])}", unsafe_allow_html=True)
     st.caption(f"사업장: {p['site_name']} ({p['country']}) · 유형: {p['investment_type']} · 상태: {p['review_status']} · 우선순위: {p['priority']}")
 
-    sub_info, sub_capex, sub_alt, sub_edit = st.tabs(["개요", "CAPEX", "투자 대안 비교", "수정 · 삭제"])
+    sub_info, sub_capex, sub_alt, sub_edit = st.tabs(["Summary (개요)", "CAPEX (투자비)", "Alternatives (투자 대안 비교)", "Edit (수정·삭제)"])
 
     with sub_info:
         c1, c2 = st.columns(2)

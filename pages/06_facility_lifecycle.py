@@ -18,7 +18,7 @@ from services import lifecycle_service as ls
 
 C = config
 setup_page("Facility Lifecycle")
-page_header("Facility Lifecycle", "준공 이후 자산 상태·잔존수명, 장기 교체계획, 운영·유지관리비, 에너지 관리, LCC 기반 교체 의사결정", "MODULE 06")
+page_header("Facility Lifecycle", "준공 후 설비 상태·유지보수비·에너지를 쌓아 두고, 언제 교체할지 판단합니다", "MODULE 06", ko="설비·운영 관리")
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):
@@ -71,7 +71,7 @@ kpi_row([
      "tone": "bad" if len(A) and (A.risk >= 15).any() else None},
 ])
 
-tab_a, tab_om, tab_en, tab_lcc = st.tabs(["자산 · 장기 교체계획", "운영 · 유지관리비", "에너지 관리", "LCC · 교체 의사결정"])
+tab_a, tab_om, tab_en, tab_lcc = st.tabs(["Assets & Replacement (설비·교체계획)", "O&M Cost (운영·유지보수비)", "Energy (에너지 관리)", "Life Cycle Cost (생애주기 비용·교체 판단)"])
 
 # ================================================================ assets & replacement plan
 with tab_a:
