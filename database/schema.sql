@@ -373,3 +373,21 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ============================ Phase 7-2: common economic basis (versioned, insert-only) ============================
+-- One company-wide set of economic assumptions. Each change is a NEW row (version = id); rows are never
+-- updated, so every analysis can record which version it used. Existing lcc_studies keep their own values.
+CREATE TABLE IF NOT EXISTS economic_basis (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    analysis_years INTEGER NOT NULL CHECK (analysis_years BETWEEN 1 AND 60),
+    discount_rate REAL NOT NULL CHECK (discount_rate >= 0 AND discount_rate < 1),
+    inflation_rate REAL NOT NULL DEFAULT 0,
+    energy_escalation REAL NOT NULL DEFAULT 0,
+    maintenance_escalation REAL NOT NULL DEFAULT 0,
+    basis TEXT NOT NULL DEFAULT 'nominal' CHECK (basis IN ('nominal','real')),
+    effective_from TEXT NOT NULL,                  -- YYYY-MM-DD
+    approved_by TEXT,
+    notes TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

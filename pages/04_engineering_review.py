@@ -242,6 +242,9 @@ with tab_equip:
         st.dataframe(er.drop(columns="id"), hide_index=True, use_container_width=True,
                      column_config={c: st.column_config.NumberColumn(format="localized") for c in money}
                                    | {"단순 회수(년)": st.column_config.NumberColumn(format="%.1f")})
+        st.caption("단순 회수(년) = 초기 투자비 ÷ 연간 예상 절감액 (할인·상승률 미반영 개략값). "
+                   "공통 경제성 기준의 NPV·IRR 은 Investment Planning › Life Cycle Cost 에서 확인합니다. "
+                   "내용연수 판정: 잔존수명 ≤ 내용연수의 20% → 임박, 잔존수명 < 0 → 초과 (전 화면 공통).")
         chk = eq[(eq.install_year == 2010) & (eq.design_life_years == 15) & (eq.condition_score == 3)]
         if len(chk):
             with st.expander(f"Needs Review (확인 필요) — {len(chk)}건: 설치연도 2010 · 내용연수 15 · 상태 3"):

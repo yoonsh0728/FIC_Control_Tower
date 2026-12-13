@@ -414,6 +414,7 @@ def has_demo_data(path=None) -> bool:
 def delete_demo_data(path=None) -> None:
     with get_conn(path) as conn:
         conn.execute("DELETE FROM fx_rates WHERE is_demo=1")
+        conn.execute("DELETE FROM economic_basis WHERE is_demo=1")
         for t in ("lcc_studies", "design_reviews", "utility_reviews", "om_costs", "energy_usage", "equipment_systems"):
             conn.execute(f"DELETE FROM {t} WHERE is_demo=1")
         conn.execute("DELETE FROM projects WHERE is_demo=1")
@@ -1106,6 +1107,41 @@ def delete_fx_rate(currency, path=None):
 
 def list_fx_rates(path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM fx_rates ORDER BY currency", path=path)
+
+
+# =========================================================== Phase 7-2: common economic basis
+def add_economic_basis(data: dict, path=None) -> int:
+    """Insert a NEW version (rows are never updated). Rates are decimals (0.06 = 6 %)."""
+    d = dict(data)
+    y = d.get("analysis_years")
+    if y in (None, "") or not 1 <= int(y) <= 60:
+        raise ValidationError("'분석기간' 은 1~60년이어야 합니다.")
+    d["analysis_years"] = int(y)
+    for f, lab in [("discount_rate", "할인율"), ("inflation_rate", "물가상승률"),
+                   ("energy_escalation", "에너지 단가 상승률"), ("maintenance_escalation", "유지관리비 상승률")]:
+        v = d.get(f)
+        if v in (None, ""):
+            raise ValidationError(f"'{lab}' 은(는) 필수 입력입니다.")
+        v = float(v)
+        if not -0.5 < v < 1:
+            raise ValidationError(f"'{lab}' 은(는) -50%~100% 범위의 소수(예: 0.05)여야 합니다.")
+        d[f] = v
+    if d["discount_rate"] < 0:
+        raise ValidationError("'할인율' 은 음수일 수 없습니다.")
+    d["basis"] = d.get("basis") or "nominal"
+    if d["basis"] not in ("nominal", "real"):
+        raise ValidationError("기준은 nominal 또는 real 이어야 합니다.")
+    d["effective_from"] = _date(d.get("effective_from"), "적용 시작일")
+    if not d["effective_from"]:
+        raise ValidationError("'적용 시작일' 은(는) 필수 입력입니다.")
+    d.setdefault("is_demo", 0)
+    keys = ["analysis_years", "discount_rate", "inflation_rate", "energy_escalation", "maintenance_escalation",
+            "basis", "effective_from", "approved_by", "notes", "is_demo"]
+    return _insert_or_update("economic_basis", {k: d.get(k) for k in keys}, None, path)
+
+
+def list_economic_basis(path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM economic_basis ORDER BY id DESC", path=path)
 
 
 # =========================================================== App settings (one-time flags)

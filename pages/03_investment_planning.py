@@ -11,6 +11,7 @@ from components.forms import next_steps, project_form
 from components.kpi_cards import fmt_money, kpi_row
 from components.sidebar import demo_tag, page_header, section, setup_page
 from database import db
+from services import economic_basis as eb
 from services import investment_analyzer as ia
 from services import report_generator
 from services.capex_calculator import calculate_capex
@@ -37,7 +38,8 @@ if sites.empty:
     st.warning("먼저 Facility Intelligence 에서 사업장을 등록하세요. 투자사업은 반드시 사업장에 연결됩니다.")
     st.stop()
 
-tab_list, tab_new, tab_detail, tab_lcc = st.tabs(["Projects (투자사업 목록)", "New (신규 등록)", "Project Detail (투자사업 상세)", "Life Cycle Cost (생애주기 비용·경제성)"])
+tab_list, tab_new, tab_detail, tab_lcc, tab_basis = st.tabs(["Projects (투자사업 목록)", "New (신규 등록)", "Project Detail (투자사업 상세)",
+                                                             "Life Cycle Cost (생애주기 비용·경제성)", "Economic Basis (공통 경제성 기준)"])
 
 with tab_list:
     if projects.empty:
@@ -69,6 +71,10 @@ with tab_new:
 with tab_lcc:
     from components import lcc_view
     lcc_view.render("ip_lcc", st.session_state.get("selected_project_id"))
+
+with tab_basis:
+    from components import basis_view
+    basis_view.render("ip_basis")
 
 with tab_detail:
     if projects.empty:
@@ -180,8 +186,12 @@ with tab_detail:
         st.markdown('<div class="note">개략 비교(연간 금액 일정 가정)입니다. 상승률·교체비·잔존가치를 반영한 상세 분석은 상단 <b>LCC · 경제성 분석</b> 탭을 사용하세요.</div>', unsafe_allow_html=True)
         st.markdown('<div class="note">최저 투자비 안을 자동 추천하지 않습니다. 재무(NPV, CAPEX, 회수기간)와 기술·운영(안정성, 생산영향, 확장성) 기준을 가중 평가합니다.</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
-        years = c1.number_input("분석기간 (년)", 1, 50, 15)
-        rate = c2.number_input("할인율 (%)", 0.0, 30.0, 5.0, step=0.5) / 100
+        cur_basis = eb.current()
+        # 공통 기준을 저장한 경우에만 그 값을 기본값으로 사용 (미설정이면 기존 기본값 15년 · 5% 유지)
+        d_years = cur_basis["assumptions"].analysis_years if cur_basis["version"] else 15
+        d_rate = cur_basis["assumptions"].discount_rate * 100 if cur_basis["version"] else 5.0
+        years = c1.number_input("분석기간 (년)", 1, 50, min(int(d_years), 50))
+        rate = c2.number_input("할인율 (%)", 0.0, 30.0, float(min(d_rate, 30.0)), step=0.5) / 100
         labels = alts.label.tolist()
         base_default = next((i + 1 for i, l in enumerate(labels) if "기존" in l), 0)
         baseline = c3.selectbox("기준 대안 (증분 분석)", [None] + labels, index=base_default,
@@ -229,6 +239,15 @@ with tab_detail:
                         cum.append({"대안": a.label, "연차": y, "누적 순비용": a.initial_capex + (op - a.annual_benefit) * y})
                 st.plotly_chart(style(px.line(pd.DataFrame(cum), x="연차", y="누적 순비용", color="대안",
                                               title="누적 순비용 (초기투자 + 운영비 − 기대효과, 비할인 명목)")), use_container_width=True)
+                with st.expander("Engine Cross-check (공통 기준 교차 확인)"):
+                    st.caption(eb.label(cur_basis))
+                    st.caption("같은 대안을 LCC 엔진으로 다시 계산합니다. ① 같은 분석기간·할인율, 상승률 0 → 이 화면 NPV 와 같아야 합니다. "
+                               "② 공통 경제성 기준(상승률·물가 반영) → AI 분석이 사용할 NPV 입니다. "
+                               "가정: 에너지비는 에너지 단가 상승률, 유지관리비+기타 운영비는 유지관리비 상승률, 기대효과는 물가상승률로 증가. "
+                               "이 표는 참고용이며 위 종합평가·순위는 바뀌지 않습니다.")
+                    xc = eb.cross_check(inputs, int(years), rate, baseline, cur_basis)
+                    st.dataframe(xc, hide_index=True, use_container_width=True,
+                                 column_config={c: st.column_config.NumberColumn(format="%.1f") for c in xc.columns if c not in ("대안", "일치")})
                 with st.expander("산출식 · 가정"):
                     st.markdown(f"""
 - 연간 운영비 = 에너지비 + 유지관리비 + 기타 운영비
