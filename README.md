@@ -67,7 +67,7 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 | DEMO / 사용자 구분 | 주요 테이블의 `is_demo` 컬럼 (1 = DEMO). 사용자 입력은 항상 0 |
 | 백업 | SQLite: 사이드바 **데이터 백업 · 복원 → 백업 파일 만들기 → DB 백업 다운로드** · PostgreSQL: DB 서비스 자동 백업 / `pg_dump` |
 | 복원 | 같은 메뉴에서 `.db` 업로드 → **복원 실행**. 파일 검사(SQLite 여부·무결성·필수 테이블) 후 교체하며, 교체 전 DB는 `data/backups/before_restore_*.db` 로 자동 보관. 구버전 백업도 복원 후 새 테이블이 자동 추가됨 |
-| CSV 내보내기 | 같은 메뉴 **CSV 내보내기** (전체 28개 테이블, FK 순서, UTF-8) 또는 `python -m database.export_data export/` |
+| CSV 내보내기 | 같은 메뉴 **CSV 내보내기** (전체 36개 테이블, FK 순서, UTF-8) 또는 `python -m database.export_data export/` |
 | Excel 보고서 | `generated_reports/` (Git 제외) |
 
 **지원하지 않는 것 (명시)**
@@ -95,6 +95,14 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 | `FIC_AUTO_DEMO` | (꺼짐) | `1` 이면 DB가 비어 있을 때 최초 1회 DEMO 로드. DEMO를 직접 삭제한 뒤에는 다시 로드하지 않음 |
 | `ANTHROPIC_API_KEY` | (없음) | AI Assistant. 없으면 AI 패널만 꺼지고 나머지 기능은 정상 |
 | `FIC_AI_MODEL` | `claude-opus-5-5` | AI 모델 |
+
+## Phase 7 — AI-Ready Architecture (진행 중)
+현황·변경 파일·테스트 결과: [`docs/PHASE7_STATUS.md`](docs/PHASE7_STATUS.md)
+- **7-1** 내용연수 판정 기준 통일(`services/asset_rules.py`), 기준 대안 회수기간 점수 수정, LCC 엔진 IRR
+- **7-2** 공통 경제성 기준(`economic_basis`, 버전·insert-only) · Investment Planning › Economic Basis 탭 · 엔진 교차 확인
+- **7-3** AI용 테이블(`asset_events`, `asset_readings`, `investment_policies`, `investment_outcomes`, `ai_runs`, `ai_recommendations`, `audit_log`),
+  Facility Lifecycle › Asset History 탭(이력·측정 입력, 데이터 충분도, 변경 이력)
+- 원칙: 기존 테이블·컬럼 변경 없음, AI 제안은 근거·출처 필수, 승인·반려는 사람만
 
 ## 테스트 결과
 최종 검증 결과와 실행/미실행 구분: [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)

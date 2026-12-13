@@ -315,7 +315,41 @@ def seed_phase6(path=None) -> bool:
     return True
 
 
+def seed_phase7(path=None) -> bool:
+    """DEMO operating history (Phase 7-3): events and yearly readings for two assets, so data sufficiency shows
+    every level. Fictitious values. Idempotent."""
+    if not db.has_demo_data(path) or len(db.list_asset_events(path=path)) or len(db.list_asset_readings(path=path)):
+        return False
+    eq = db.list_equipment(path=path)
+    eq = eq[eq.is_demo == 1]
+    chiller = eq[eq.name.str.contains("냉동기")]
+    comp = eq[eq.name.str.contains("압축기")]
+    if len(chiller):
+        cid = int(chiller.iloc[0].id)
+        for y, kwh, h, cop in [(2023, 4_150_000, 6900, 4.9), (2024, 4_320_000, 7050, 4.7), (2025, 4_510_000, 7120, 4.5)]:
+            db.upsert_asset_reading(dict(equipment_id=cid, period_start=f"{y}-01-01", period_end=f"{y}-12-31", energy_use=kwh,
+                                         energy_unit="kWh", operating_hours=h, efficiency=cop, efficiency_unit="COP",
+                                         data_origin="실측", notes="DEMO", is_demo=1), path=path)
+        for d, t, dt, c, cause in [("2023-08-14", "고장", 18, 42, "압축기 베어링 과열"), ("2024-07-02", "고장", 30, 65, "응축기 튜브 누설"),
+                                   ("2024-11-20", "예방정비", 8, 25, "정기 분해점검"), ("2025-06-28", "고장", 46, 88, "인버터 소손")]:
+            db.upsert_asset_event(dict(equipment_id=cid, event_date=d, event_type=t, downtime_hours=dt, cost=c, cause=cause,
+                                       data_origin="실측", is_demo=1), path=path)
+    if len(comp):
+        pid = int(comp.iloc[0].id)
+        db.upsert_asset_reading(dict(equipment_id=pid, period_start="2025-01-01", period_end="2025-12-31", energy_use=2_880_000,
+                                     energy_unit="kWh", operating_hours=8100, data_origin="추정", notes="DEMO", is_demo=1), path=path)
+        db.upsert_asset_event(dict(equipment_id=pid, event_date="2025-03-11", event_type="수선", downtime_hours=6, cost=12,
+                                   cause="드레인 밸브 교체", data_origin="실측", is_demo=1), path=path)
+    return True
+
+
 def seed(path=None, reset: bool = False) -> bool:
+    """Load DEMO data. Not written to audit_log (fictitious rows)."""
+    with db.audit_paused():
+        return _seed(path, reset)
+
+
+def _seed(path=None, reset: bool = False) -> bool:
     db.init_db(path)
     if reset:
         db.delete_demo_data(path)
@@ -325,6 +359,7 @@ def seed(path=None, reset: bool = False) -> bool:
         seed_phase4(path)
         seed_phase5(path)
         seed_phase6(path)
+        seed_phase7(path)
         return False
     ind = {r.name: r.id for r in db.list_lookup("industries", path).itertuples()}
     ft = {r.name: r.id for r in db.list_lookup("facility_types", path).itertuples()}
@@ -364,6 +399,7 @@ def seed(path=None, reset: bool = False) -> bool:
     seed_phase4(path)
     seed_phase5(path)
     seed_phase6(path)
+    seed_phase7(path)
     return True
 
 
