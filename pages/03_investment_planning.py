@@ -7,6 +7,7 @@ from components.tables import numfmt
 
 import config
 from components.charts import donut, style
+from components.basis_view import basis_inputs
 from components.forms import next_steps, project_form
 from components.kpi_cards import fmt_money, kpi_row
 from components.sidebar import demo_tag, page_header, section, setup_page
@@ -38,8 +39,9 @@ if sites.empty:
     st.warning("먼저 Facility Intelligence 에서 사업장을 등록하세요. 투자사업은 반드시 사업장에 연결됩니다.")
     st.stop()
 
-tab_list, tab_new, tab_detail, tab_lcc, tab_basis = st.tabs(["Projects (투자사업 목록)", "New (신규 등록)", "Project Detail (투자사업 상세)",
-                                                             "Life Cycle Cost (생애주기 비용·경제성)", "Economic Basis (공통 경제성 기준)"])
+# Phase 7-4: the Economic Basis tab moved to Settings (공통 설정) — one place for every economics screen
+tab_list, tab_new, tab_detail, tab_lcc = st.tabs(["Projects (투자사업 목록)", "New (신규 등록)", "Project Detail (투자사업 상세)",
+                                                  "Life Cycle Cost (생애주기 비용·경제성)"])
 
 with tab_list:
     if projects.empty:
@@ -71,10 +73,6 @@ with tab_new:
 with tab_lcc:
     from components import lcc_view
     lcc_view.render("ip_lcc", st.session_state.get("selected_project_id"))
-
-with tab_basis:
-    from components import basis_view
-    basis_view.render("ip_basis")
 
 with tab_detail:
     if projects.empty:
@@ -187,11 +185,8 @@ with tab_detail:
         st.markdown('<div class="note">최저 투자비 안을 자동 추천하지 않습니다. 재무(NPV, CAPEX, 회수기간)와 기술·운영(안정성, 생산영향, 확장성) 기준을 가중 평가합니다.</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
         cur_basis = eb.current()
-        # 공통 기준을 저장한 경우에만 그 값을 기본값으로 사용 (미설정이면 기존 기본값 15년 · 5% 유지)
-        d_years = cur_basis["assumptions"].analysis_years if cur_basis["version"] else 15
-        d_rate = cur_basis["assumptions"].discount_rate * 100 if cur_basis["version"] else 5.0
-        years = c1.number_input("분석기간 (년)", 1, 50, min(int(d_years), 50))
-        rate = c2.number_input("할인율 (%)", 0.0, 30.0, float(min(d_rate, 30.0)), step=0.5) / 100
+        # Phase 7-4: 기본값은 항상 공통 경제성 기준 (Settings 화면). 이 화면에서 바꾼 값은 이 비교에만 적용
+        years, rate = basis_inputs(c1, c2, cur_basis, "ip_alt")
         labels = alts.label.tolist()
         base_default = next((i + 1 for i, l in enumerate(labels) if "기존" in l), 0)
         baseline = c3.selectbox("기준 대안 (증분 분석)", [None] + labels, index=base_default,

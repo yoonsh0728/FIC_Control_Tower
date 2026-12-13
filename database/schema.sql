@@ -386,6 +386,8 @@ CREATE TABLE IF NOT EXISTS economic_basis (
     maintenance_escalation REAL NOT NULL DEFAULT 0,
     basis TEXT NOT NULL DEFAULT 'nominal' CHECK (basis IN ('nominal','real')),
     effective_from TEXT NOT NULL,                  -- YYYY-MM-DD
+    energy_escalation_low REAL,                    -- Phase 7-4: 비관 시나리오 에너지 가격 상승률 (NULL = 기준과 같음)
+    energy_escalation_high REAL,                   -- Phase 7-4: 낙관 시나리오
     approved_by TEXT,
     notes TEXT,
     is_demo INTEGER NOT NULL DEFAULT 0,
@@ -512,3 +514,16 @@ CREATE INDEX IF NOT EXISTS ix_events_equip ON asset_events(equipment_id);
 CREATE INDEX IF NOT EXISTS ix_readings_equip ON asset_readings(equipment_id);
 CREATE INDEX IF NOT EXISTS ix_reco_status ON ai_recommendations(status);
 CREATE INDEX IF NOT EXISTS ix_audit_table ON audit_log(table_name, row_id);
+
+-- ============================ Phase 7-4: equipment efficiency data (for high-efficiency replacement) ============================
+CREATE TABLE IF NOT EXISTS equipment_efficiency (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL UNIQUE REFERENCES equipment_systems(id) ON DELETE CASCADE,
+    current_efficiency REAL CHECK (current_efficiency IS NULL OR current_efficiency > 0),   -- NULL → 최근 운영 측정값 사용
+    new_efficiency REAL NOT NULL CHECK (new_efficiency > 0),        -- 신규(고효율) 설비 효율
+    unit TEXT NOT NULL,                                             -- COP, kW/RT, % ...
+    higher_is_better INTEGER NOT NULL DEFAULT 1 CHECK (higher_is_better IN (0,1)),
+    source TEXT,                                                    -- 제조사 견적, 성능시험 등
+    data_origin TEXT NOT NULL DEFAULT '제조사 자료',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

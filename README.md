@@ -67,7 +67,7 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 | DEMO / 사용자 구분 | 주요 테이블의 `is_demo` 컬럼 (1 = DEMO). 사용자 입력은 항상 0 |
 | 백업 | SQLite: 사이드바 **데이터 백업 · 복원 → 백업 파일 만들기 → DB 백업 다운로드** · PostgreSQL: DB 서비스 자동 백업 / `pg_dump` |
 | 복원 | 같은 메뉴에서 `.db` 업로드 → **복원 실행**. 파일 검사(SQLite 여부·무결성·필수 테이블) 후 교체하며, 교체 전 DB는 `data/backups/before_restore_*.db` 로 자동 보관. 구버전 백업도 복원 후 새 테이블이 자동 추가됨 |
-| CSV 내보내기 | 같은 메뉴 **CSV 내보내기** (전체 36개 테이블, FK 순서, UTF-8) 또는 `python -m database.export_data export/` |
+| CSV 내보내기 | 같은 메뉴 **CSV 내보내기** (전체 37개 테이블, FK 순서, UTF-8) 또는 `python -m database.export_data export/` |
 | Excel 보고서 | `generated_reports/` (Git 제외) |
 
 **지원하지 않는 것 (명시)**
@@ -99,10 +99,12 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 ## Phase 7 — AI-Ready Architecture (진행 중)
 현황·변경 파일·테스트 결과: [`docs/PHASE7_STATUS.md`](docs/PHASE7_STATUS.md)
 - **7-1** 내용연수 판정 기준 통일(`services/asset_rules.py`), 기준 대안 회수기간 점수 수정, LCC 엔진 IRR
-- **7-2** 공통 경제성 기준(`economic_basis`, 버전·insert-only) · Investment Planning › Economic Basis 탭 · 엔진 교차 확인
+- **7-2** 공통 경제성 기준(`economic_basis`, 버전·insert-only) · 엔진 교차 확인
 - **7-3** AI용 테이블(`asset_events`, `asset_readings`, `investment_policies`, `investment_outcomes`, `ai_runs`, `ai_recommendations`, `audit_log`),
   Facility Lifecycle › Asset History 탭(이력·측정 입력, 데이터 충분도, 변경 이력)
-- 원칙: 기존 테이블·컬럼 변경 없음, AI 제안은 근거·출처 필수, 승인·반려는 사람만
+- **7-4** **Settings (공통 설정)** 화면: 공통 경제성 기준(기본 15년 · 5.0 % · 에너지 2.0 %, 비관 1.0 / 낙관 3.0) · 투자 정책(가중치 40/25/20/15, 합계 100 검증 · 예산 · 고효율 개선률 10 %) · 설비 효율 데이터 · 기준 변경 전후 비교.
+  **AI Investment Analyst (AI 투자분석)** 화면: 대안 생성 → LCC 엔진 경제성(시나리오) → 정책 가중치 우선순위 → 근거와 함께 제안 저장·승인. 정책값은 `config.py`, 계산은 `services/ai/analyst.py`
+- 원칙: 기존 계산식 변경 없음(추가만), AI 제안은 근거·출처 필수, 승인·반려는 사람만, 숫자는 계산 엔진에서만
 
 ## 테스트 결과
 최종 검증 결과와 실행/미실행 구분: [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)
@@ -118,7 +120,7 @@ pip install -r requirements-dev.txt && python -m pytest -q     # 테스트 (선�
 ```
 app.py                 진입점 (streamlit run app.py)
 config.py              경로·단위·디자인 토큰·환경변수
-pages/                 6개 메뉴 화면 (01_dashboard ~ 06_facility_lifecycle)
+pages/                 8개 메뉴 화면 (01_dashboard ~ 08_settings)
 components/            사이드바·KPI·차트·AI 패널 등 UI 부품
 services/              계산 로직 (CAPEX·EVM·LCC·수명주기·환율·AI) — UI/DB 비의존
 database/              schema.sql · db.py(모든 SQL) · pg.py(PostgreSQL 어댑터) · migrate_to_postgres.py

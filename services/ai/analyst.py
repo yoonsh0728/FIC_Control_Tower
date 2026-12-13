@@ -1,0 +1,165 @@
+"""AI Investment Analyst v0 (Phase 7-4, engine E03) — pure calculation, no DB access and no policy constants.
+
+Every number comes from a rule or from the LCC engine; nothing is estimated by an LLM.
+  1. efficiency_gain   : energy reduction of a high-efficiency replacement
+                         - equipment efficiency data (current vs new) when it exists  → "설비 효율 데이터"
+                         - otherwise the policy default (passed in)                   → "정책 기본값"
+  2. generate_alternatives : 현행 유지 / 동일 사양 교체 / 고효율 교체 from the asset register
+  3. economics         : LCC engine (services.lcc_calculator.compare) on the common economic basis + scenarios
+  4. sub-scores        : economics, energy (min-max over candidates), stability (condition / failure rule),
+                         urgency (life-state rule, services.asset_rules) — then weighted by the investment policy.
+Limits (shown on screen): KEEP assumes the asset keeps running at today's cost (failure/downtime cost not priced);
+urgency uses design life only (no regulatory inspection data yet).
+"""
+from __future__ import annotations
+
+from services import asset_rules as ar
+from services import lcc_calculator as L
+
+ENGINE = "E03"
+ENGINE_VERSION = "analyst-0.1"
+KEEP, SAME, HIGH_EFF = "현행 유지", "동일 사양 교체", "고효율 교체"
+SCENARIOS = ["비관", "기준", "낙관"]
+SUBSCORES = ["economics", "energy", "stability", "urgency"]
+
+
+def _na(v) -> bool:
+    return v is None or (isinstance(v, float) and v != v)
+
+
+# ------------------------------------------------------------------ 1. efficiency gain
+def efficiency_gain(spec: dict | None, latest_reading: tuple | None, default: float) -> dict:
+    """spec: current_efficiency (may be None), new_efficiency, unit, higher_is_better.
+    latest_reading: (efficiency, unit) of the latest operating reading, used when spec has no current value.
+    Returns {gain, source, detail}. A negative gain (new worse than current) is returned as is."""
+    fallback = lambda why: {"gain": float(default), "source": "정책 기본값",
+                            "detail": f"정책 기본값 {float(default)*100:.1f}% 적용" + (f" ({why})" if why else "")}
+    if not spec or _na(spec.get("new_efficiency")):
+        return fallback("설비 효율 데이터 없음")
+    new, unit = float(spec["new_efficiency"]), spec.get("unit")
+    cur, cur_src = spec.get("current_efficiency"), "효율 데이터 기존값"
+    if _na(cur):
+        if latest_reading is None or _na(latest_reading[0]):
+            return fallback("기존 효율 없음 (효율 데이터·운영 측정값 모두 없음)")
+        if (latest_reading[1] or "").strip() != (unit or "").strip():
+            return fallback(f"운영 측정값 단위 {latest_reading[1]} ≠ 효율 데이터 단위 {unit}")
+        cur, cur_src = latest_reading[0], "최근 운영 측정값"
+    cur = float(cur)
+    if cur <= 0 or new <= 0:
+        return fallback("효율 값이 0 이하")
+    higher = spec.get("higher_is_better") in (1, True, "1", None)
+    gain = 1 - cur / new if higher else 1 - new / cur
+    rule = "1 − 기존/신규" if higher else "1 − 신규/기존"
+    return {"gain": gain, "source": "설비 효율 데이터",
+            "detail": f"기존 {cur:g} ({cur_src}) → 신규 {new:g} {unit}, 에너지 감소율 = {rule} = {gain*100:.1f}%"}
+
+
+# ------------------------------------------------------------------ 2. alternatives
+def generate_alternatives(asset: dict, gain_info: dict) -> tuple[list[L.Alternative], list[str], list[str]]:
+    """asset: annual_energy_cost, annual_om (백만원/yr), replacement_cost or capex_estimate (백만원).
+    Returns (alternatives, notes, skipped). Missing inputs are never invented."""
+    notes, skipped = [], []
+    energy = asset.get("annual_energy_cost")
+    energy = None if _na(energy) else float(energy)
+    om = asset.get("annual_om")
+    if _na(om):
+        om = 0.0
+        notes.append("유지관리비 미입력 → 모든 대안 0으로 동일 처리 (대안 간 차이에는 영향 없음)")
+    om = float(om)
+    capex, capex_src = asset.get("replacement_cost"), "설비 대장 교체비"
+    if _na(capex):
+        capex, capex_src = asset.get("capex_estimate"), "설비 대장 투자비 추정"
+    capex = None if _na(capex) else float(capex)
+    e = 0.0 if energy is None else energy
+    if energy is None:
+        notes.append("연간 에너지비 미입력 → 에너지비 0으로 처리")
+
+    def alt(label, cx, en):
+        return L.Alternative(label, cx, energy_use=en * L.WON_PER_MILLION, energy_price=1.0, annual_maintenance=om,
+                             energy_unit="원")
+
+    alts = [alt(KEEP, 0.0, e)]
+    if capex is None or capex <= 0:
+        skipped += [f"{SAME}: 교체비·투자비 추정 미입력", f"{HIGH_EFF}: 교체비·투자비 추정 미입력"]
+        return alts, notes, skipped
+    alts.append(alt(SAME, capex, e))
+    notes.append(f"{SAME} 투자비 {capex:,.0f}백만원 ({capex_src})")
+    if energy is None or energy <= 0:
+        skipped.append(f"{HIGH_EFF}: 연간 에너지비 미입력 → 에너지 절감 산정 불가")
+    else:
+        g = float(gain_info["gain"])
+        alts.append(alt(HIGH_EFF, capex, energy * (1 - g)))
+        notes.append(f"고효율 교체 투자비는 동일 사양 교체와 같다고 가정 ({capex:,.0f}백만원) — 견적 확보 시 갱신 필요")
+        notes.append(f"고효율 교체 에너지비 = {energy:,.1f} × (1 − {g*100:.1f}%) [{gain_info['source']}]")
+    return alts, notes, skipped
+
+
+# ------------------------------------------------------------------ 3. economics (LCC engine)
+def economics(alts: list[L.Alternative], assumptions: L.Assumptions, scenarios: dict) -> dict:
+    """NPV etc. of each replacement alternative against 현행 유지, plus the best alternative's NPV per scenario."""
+    from dataclasses import replace
+    res = {r.label: r for r in L.compare(alts, assumptions, KEEP)}
+    out = {"results": {k: dict(npv=r.npv, irr_pct=r.irr_pct, lcc=r.lcc, simple_payback=r.simple_payback,
+                               discounted_payback=r.discounted_payback, roi_pct=r.roi_pct,
+                               annual_energy_cost=r.annual_energy_cost, notes=list(r.notes)) for k, r in res.items()},
+           "best": None, "scenarios": {}, "energy_saving_y1": None}
+    cands = [k for k in res if k != KEEP]
+    if not cands:
+        return out
+    best = max(cands, key=lambda k: res[k].npv)
+    out["best"] = best
+    for s in SCENARIOS:
+        a = replace(assumptions, energy_escalation=float(scenarios[s]))
+        out["scenarios"][s] = next(r.npv for r in L.compare(alts, a, KEEP) if r.label == best)
+    out["energy_saving_y1"] = res[KEEP].annual_energy_cost - res[best].annual_energy_cost
+    return out
+
+
+# ------------------------------------------------------------------ 4. sub-scores and ranking
+def stability_score(condition, failures_per_year, full_at) -> float | None:
+    """Need for intervention from operation: condition 1(good)~5(poor) → 0~100; failures/yr vs `full_at` → 0~100; max."""
+    parts = []
+    if not _na(condition):
+        parts.append((float(condition) - 1) / 4 * 100)
+    if not _na(failures_per_year):
+        parts.append(min(100.0, float(failures_per_year) / float(full_at) * 100))
+    return max(parts) if parts else None
+
+
+def urgency_score(age, life) -> float | None:
+    """Life-state rule (same as every screen): 초과 100, 임박 70, 정상 = 경과율 × 50."""
+    st = ar.life_state(age, life)
+    if st == ar.OVERDUE:
+        return 100.0
+    if st == ar.NEAR:
+        return 70.0
+    if st == ar.NORMAL:
+        return float(age) / float(life) * 50
+    return None
+
+
+def rank(cands: list[dict], weights: dict) -> list[dict]:
+    """cands: id + raw economics (NPV), energy (saving), stability, urgency (0~100) — any may be None.
+    economics/energy are min-max scaled over the candidates (one distinct value → 100).
+    Missing sub-scores are excluded and the remaining weights renormalised (listed in `excluded`)."""
+    def scale(key):
+        vals = [c[key] for c in cands if not _na(c.get(key))]
+        lo, hi = (min(vals), max(vals)) if vals else (0, 0)
+        return {c["id"]: (None if _na(c.get(key)) else (100.0 if hi == lo else (c[key] - lo) / (hi - lo) * 100))
+                for c in cands}
+    sc = {"economics": scale("economics"), "energy": scale("energy")}
+    out = []
+    for c in cands:
+        s = {"economics": sc["economics"][c["id"]], "energy": sc["energy"][c["id"]],
+             "stability": None if _na(c.get("stability")) else float(c["stability"]),
+             "urgency": None if _na(c.get("urgency")) else float(c["urgency"])}
+        used = {k: float(weights[k]) for k in SUBSCORES if s[k] is not None}
+        wsum = sum(used.values())
+        total = sum(s[k] * w for k, w in used.items()) / wsum if wsum else None
+        out.append({**c, "scores": s, "total": total, "excluded": [k for k in SUBSCORES if s[k] is None]})
+    order = sorted([o for o in out if o["total"] is not None], key=lambda o: -o["total"])
+    for i, o in enumerate(order, 1):
+        o["rank"] = i
+    for o in out:
+        o.setdefault("rank", None)
+    return out

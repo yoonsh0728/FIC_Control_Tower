@@ -89,6 +89,29 @@ def init_db(path: str | Path | None = None) -> None:
                          [(n, (i + 1) * 10) for i, n in enumerate(config.DEFAULT_COST_CATEGORIES)])
         conn.executemany("INSERT OR IGNORE INTO equipment_types(name, is_core, default_unit) VALUES (?, ?, ?)",
                          config.DEFAULT_EQUIPMENT_TYPES)
+        _add_missing_columns(conn)
+
+
+# Columns added to tables after they first shipped. CREATE TABLE IF NOT EXISTS does not add them to a DB made
+# by an earlier version, so init_db adds them (nullable, no default → existing rows unchanged).
+ADDED_COLUMNS = {"economic_basis": [("energy_escalation_low", "REAL"), ("energy_escalation_high", "REAL")]}
+
+
+def _columns(conn, table) -> set[str]:
+    if isinstance(conn, pg.Connection):
+        cur = conn.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() "
+                           "AND table_name = ?", (table,))
+        return {r[0] for r in cur.fetchall()}
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _add_missing_columns(conn):
+    for table, cols in ADDED_COLUMNS.items():
+        have = _columns(conn, table)
+        for name, typ in cols:
+            if name not in have:
+                typ = "DOUBLE PRECISION" if (isinstance(conn, pg.Connection) and typ == "REAL") else typ
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {typ}")
 
 
 def query_df(sql: str, params: Iterable[Any] = (), path=None) -> pd.DataFrame:
@@ -1222,9 +1245,22 @@ def add_economic_basis(data: dict, path=None) -> int:
     d["effective_from"] = _date(d.get("effective_from"), "적용 시작일")
     if not d["effective_from"]:
         raise ValidationError("'적용 시작일' 은(는) 필수 입력입니다.")
+    for f, lab in [("energy_escalation_low", "비관 시나리오 에너지 상승률"), ("energy_escalation_high", "낙관 시나리오 에너지 상승률")]:
+        v = d.get(f)
+        if v in (None, "") or (isinstance(v, float) and v != v):
+            d[f] = None
+            continue
+        v = float(v)
+        if not -0.5 < v < 1:
+            raise ValidationError(f"'{lab}' 은(는) -50%~100% 범위의 소수여야 합니다.")
+        d[f] = v
+    lo = d["energy_escalation_low"] if d["energy_escalation_low"] is not None else d["energy_escalation"]
+    hi = d["energy_escalation_high"] if d["energy_escalation_high"] is not None else d["energy_escalation"]
+    if not lo <= d["energy_escalation"] <= hi:
+        raise ValidationError("에너지 상승률은 비관 ≤ 기준 ≤ 낙관 순서여야 합니다.")
     d.setdefault("is_demo", 0)
     keys = ["analysis_years", "discount_rate", "inflation_rate", "energy_escalation", "maintenance_escalation",
-            "basis", "effective_from", "approved_by", "notes", "is_demo"]
+            "basis", "effective_from", "energy_escalation_low", "energy_escalation_high", "approved_by", "notes", "is_demo"]
     return _insert_or_update("economic_basis", {k: d.get(k) for k in keys}, None, path)
 
 
@@ -1360,6 +1396,12 @@ def add_investment_policy(data: dict, path=None) -> int:
                 _json.loads(v)
             except ValueError:
                 raise ValidationError(f"'{f}' 은(는) JSON 형식이어야 합니다.")
+    if d.get("weights_json"):
+        from services.investment_policy import validate_weights
+        try:
+            validate_weights(_json.loads(d["weights_json"]))
+        except ValueError as e:
+            raise ValidationError(str(e))
     keys = ["name", "annual_budget", "risk_tolerance", "weights_json", "mandatory_rules", "assumptions_json",
             "effective_from", "approved_by", "notes"]
     return _insert_or_update("investment_policies", {k: d.get(k) for k in keys}, None, path)
@@ -1459,6 +1501,44 @@ def set_recommendation_status(reco_id: int, status: str, decided_by: str | None 
 def list_ai_recommendations(status: str | None = None, path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM ai_recommendations" + (" WHERE status=?" if status else "") + " ORDER BY id DESC",
                     [status] if status else [], path)
+
+
+# =========================================================== Phase 7-4: equipment efficiency data
+def upsert_efficiency_spec(data: dict, path=None) -> int:
+    """One row per equipment (update in place). current_efficiency may be blank → latest reading is used."""
+    d = dict(data)
+    if not d.get("equipment_id"):
+        raise ValidationError("'설비' 를 선택해야 합니다.")
+    for f, lab, req in [("current_efficiency", "기존 효율", False), ("new_efficiency", "신규 설비 효율", True)]:
+        v = _num(d.get(f), lab)
+        if v is None and req:
+            raise ValidationError(f"'{lab}' 은(는) 필수 입력입니다.")
+        if v is not None and v <= 0:
+            raise ValidationError(f"'{lab}' 은(는) 0보다 커야 합니다.")
+        d[f] = v
+    d["unit"] = _req(d.get("unit"), "효율 단위")
+    d["higher_is_better"] = 1 if d.get("higher_is_better") in (1, True, "1", None) else 0
+    d["data_origin"] = _choice(d.get("data_origin") or "제조사 자료", DATA_ORIGINS, "데이터 출처")
+    keys = ["equipment_id", "current_efficiency", "new_efficiency", "unit", "higher_is_better", "source", "data_origin"]
+    d = {k: d.get(k) for k in keys}
+    cur = query_df("SELECT id FROM equipment_efficiency WHERE equipment_id=?", (d["equipment_id"],), path)
+    if len(cur):
+        rid = int(cur.iloc[0].id)
+        execute(f"UPDATE equipment_efficiency SET {','.join(f'{k}=?' for k in d)}, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                [*d.values(), rid], path)
+        return rid
+    return _insert_or_update("equipment_efficiency", d, None, path)
+
+
+def delete_efficiency_spec(equipment_id: int, path=None):
+    cur = query_df("SELECT id FROM equipment_efficiency WHERE equipment_id=?", (equipment_id,), path)
+    if len(cur):
+        execute("DELETE FROM equipment_efficiency WHERE id=?", (int(cur.iloc[0].id),), path)
+
+
+def list_efficiency_specs(path=None) -> pd.DataFrame:
+    return query_df("""SELECT f.*, e.name AS equipment_name FROM equipment_efficiency f
+                       JOIN equipment_systems e ON e.id=f.equipment_id ORDER BY f.equipment_id""", path=path)
 
 
 # =========================================================== App settings (one-time flags)

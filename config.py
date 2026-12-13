@@ -116,3 +116,16 @@ REGION_MAP = {
     "Poland": "Europe", "Germany": "Europe", "Hungary": "Europe", "Czech Republic": "Europe", "UK": "Europe",
     "France": "Europe", "Spain": "Europe", "Italy": "Europe", "Netherlands": "Europe",
 }
+
+# ------------------------------------------------------------------ Phase 7-4: policy values (decided 2026-12-14)
+# Policy values live here, never inside calculation modules. Saved versions (Settings screen) override them.
+# inflation_rate / maintenance_escalation were not part of the 2026-12-14 decision: the previous LCC defaults are kept.
+ECON_DEFAULTS = dict(analysis_years=15, discount_rate=0.05, inflation_rate=0.02, energy_escalation=0.02,
+                     maintenance_escalation=0.025, basis="nominal", energy_escalation_low=0.01, energy_escalation_high=0.03)
+ECON_PERIOD_OPTIONS = [10, 15, 20]                 # + 사용자 직접 입력
+POLICY_WEIGHT_LABELS = {"economics": "경제성 평가", "energy": "에너지 절감 효과", "stability": "운영 안정성",
+                        "urgency": "법규 및 교체 긴급성"}
+POLICY_DEFAULTS = dict(name="기본 정책 (2026-12-14 결정)", annual_budget=None,
+                       weights={"economics": 40, "energy": 25, "stability": 20, "urgency": 15},
+                       assumptions={"efficiency_gain": 0.10,           # 고효율 교체 시 에너지 사용량 감소율 (효율 데이터 없을 때)
+                                    "failure_per_year_full_score": 2})  # 연 2회 고장 → 운영 안정성 필요도 100점

@@ -1,6 +1,6 @@
 # Phase 7 — AI-Ready Architecture 진행 현황
 
-기준일 2026-12-13 · 설계서: Phase 7 진단·설계 문서 (프로젝트 문서, 승인 범위 7-1~7-3)
+기준일 2026-12-14 · 설계서: Phase 7 진단·설계 문서 (프로젝트 문서, 승인 범위 7-1~7-4)
 
 Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같은 데이터와 같은 기준으로 판단할 수 있는 구조를 만드는 것이다.
 원칙: 기존 테이블·컬럼·계산식은 바꾸지 않고 추가만 한다(7-1의 승인된 기준 통일 제외). 숫자는 계산 엔진에서만 나오고, LLM은 설명만 한다.
@@ -12,7 +12,7 @@ Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같�
 | 7-1 | 내용연수 판정 기준 통일, 기준 대안 회수기간 점수 수정, IRR | 구현 완료 · 테스트 완료 | #1 |
 | 7-2 | 공통 경제성 기준(버전), 화면별 적용 기준 표시, 엔진 교차 확인 | 구현 완료 · 테스트 완료 | #2 |
 | 7-3 | AI용 테이블 7개, 설비 이력·측정 입력 화면, 변경 이력, 데이터 충분도 | 구현 완료 · 테스트 완료 | #3 |
-| 7-4 | AI Investment Analyst v0 (필요성 진단 · 대안 생성 · 경제성 · 근거 저장) | 미완성 (다음 단계) | — |
+| 7-4 | 공통 설정 화면(경제성 기준·시나리오·투자 정책·효율 데이터·전후 비교), AI Investment Analyst v0 (대안 생성 · LCC 경제성 · 점수 · 근거 저장) | 구현 완료 · 테스트 완료 (LLM 설명·법규 긴급성은 미완성) | #4 |
 | 7-5 | 예산 최적화 v0 + 승인 대기함 | 미완성 | — |
 | 7-6 | LLM 검토 보고서 + 숫자 대조 | 미완성 | — |
 
@@ -48,12 +48,34 @@ Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같�
 - AI 제안 통제: 근거와 데이터 출처가 없는 제안은 저장 거부. 승인·반려는 결정자 이름 필수, 승인 후 되돌리기 없음(새 제안으로 대체).
 - 데이터 충분도(`services/ai/sufficiency.py`): 낮음 = 설치연도·내용연수·상태 중 누락 → 판정 보류 · 보통 = 중요도 누락 또는 이력 3개 연도 미만 → 규칙 판정만 · 높음 = 모두 입력 + 3개 연도 이상 이력.
 
+## 7-4 공통 기준 · 투자 정책 · AI Investment Analyst v0
+결정(2026-12-14): 분석기간 15년(10/15/20/직접 입력) · 할인율 5.0 % · 에너지 가격 상승률 기준 2.0 % / 낙관 3.0 % / 비관 1.0 % ·
+가중치 경제성 40 / 에너지 절감 25 / 운영 안정성 20 / 법규·교체 긴급성 15 (합계 100 검증, 수정 가능) · 연간 예산 미설정 · 고효율 교체 개선률 10 % (효율 데이터 우선).
+
+- **정책값과 계산 로직 분리**: 정책값은 `config.ECON_DEFAULTS`, `config.POLICY_DEFAULTS` 에만 있고, 저장된 버전이 있으면 그 버전이 우선. 계산 모듈(`services/ai/analyst.py`)은 값을 인자로만 받음.
+- 물가상승률 2.0 %, 유지관리비 상승률 2.5 % 는 이번 결정에 없어 기존 LCC 기본값을 유지 → **추가 검증 필요 (확인 요청)**.
+- `economic_basis` 에 `energy_escalation_low/high` 컬럼 추가(널 허용, 기존 행 영향 없음). 이전 버전 DB는 `init_db` 가 컬럼을 추가(SQLite·PostgreSQL 테스트).
+- 신규 테이블 `equipment_efficiency` (설비당 1행: 기존 효율(비우면 같은 단위 최근 운영 측정값), 신규 효율, 단위, 지표 방향, 근거).
+- 화면: **Settings (공통 설정)** 신설 — Economic Basis(Investment Planning 탭에서 이동) · Investment Policy · Efficiency Data · Version Compare.
+  대안 비교·설계 검토의 기간/할인율 기본값 = 공통 기준(화면에서 바꾸면 그 비교에만 적용, 경고 표시). LCC 분석 건은 공통 기준으로 계산한 결과가 기본, 저장 조건 보기 선택 가능, 에너지 가격 시나리오 표 추가.
+- **AI Investment Analyst (E03 v0)**: 설비별 현행 유지 / 동일 사양 교체 / 고효율 교체 대안 생성 → LCC 엔진으로 NPV·IRR·회수기간(3개 시나리오) →
+  세부 점수(경제성·에너지: 설비 간 최소-최대 환산, 운영 안정성: 상태점수·연 고장횟수, 긴급성: 내용연수 규칙) × 정책 가중치 → 순위.
+  데이터 충분도 '낮음'은 점수 없음. '제안으로 저장' 시 `ai_runs` + `ai_recommendations`(근거·출처 포함, 상태 '제안', 이전 미결 제안은 '대체됨'). 승인·반려 화면 포함.
+- 한계(화면에 표시): 현행 유지 대안은 고장·정지 비용을 금액으로 반영하지 않음 · 고효율 교체 투자비는 견적 없으면 동일 사양 교체비로 가정 ·
+  법규 점검 데이터 없음(긴급성 = 내용연수만, **추가 검증 필요**) · LLM 문장 설명 **미완성**.
+- 회귀: DEMO 데이터에서 설비 판정, 생애주기 상태·위험도, 저장된 LCC 분석 건의 조건과 저장 조건 기준 결과가 7-3 브랜치와 동일(0건 변화).
+  바뀌는 것: 공통 기준이 미설정일 때의 기본값(20년·6 %·에너지 3 % → 15년·5 %·2 %), LCC 분석 건 화면의 기본 표시 기준(저장 조건 → 공통 기준).
+
 ## ESCO · 성과 검증 설계 방향 (미완성)
 | 기능 | Phase 7에서 한 것 | 구현 조건 |
 |---|---|---|
 | 투자성과 기록 (예상 대비 실적) | `investment_outcomes`: 한 행 = 투자사업 · 지표(에너지 사용량·에너지 비용·유지관리비·생산량·고장 정지시간·기타) · 기간. 기준선·예상치·실적·예상치 출처 저장. `services/outcomes.py` 는 **보정 전 단순 비교**만 계산 (예상 변화량, 실적 변화량, 달성률, 예상 대비 차이) | 구현 완료 · 테스트 완료 (입력 화면은 7-4) |
 | 생산량 보정 · M&V | 계산식 없음. `adjusted_value` 는 보정 방법(`adjustment_method`)을 함께 적어야만 저장 가능, `검증 완료` 상태도 방법이 있어야 선택 가능. 기본 상태 `검증 기준 미확정` | 검증 기준(기준선 기간, 독립변수, 회귀식 또는 비율 보정, 허용 오차) 문서 승인 후 |
 | ESCO 투자 분석 | 설계만. LCC 엔진(`lcc_calculator`)을 현금흐름 계산 기반으로 쓰고, 그 위에 계약 구조(성과보증형·공유절감형, 계약기간, 절감 분배율, 보증 절감량, ESCO 투자비·금융비용)를 더하는 별도 분석으로 만든다. 발주자 관점과 ESCO 관점 현금흐름을 나눠 NPV·IRR 산출 | 계약 유형과 정산 규칙 확정 후 (테이블 `esco_contracts` 는 그때 추가) |
+
+## 테스트 (2026-12-14, 7-4 포함)
+- SQLite: 250 passed, 4 skipped · PostgreSQL 16: 250 passed, 4 skipped
+- 화면: AI Investment Analyst(우선순위·근거), Settings(기준·정책·전후 비교) 1440px · 390px, 가로 넘침 없음 (`docs/screenshots/phase7_4/`)
 
 ## 테스트 (2026-12-13)
 - SQLite: 207 passed, 4 skipped (PostgreSQL 전용)
@@ -69,7 +91,16 @@ Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같�
   `services/lcc_service.py`, `services/report_generator.py`, `components/lcc_view.py`, `pages/03_investment_planning.py`,
   `pages/04_engineering_review.py`, `pages/06_facility_lifecycle.py`, `tests/test_ui.py`, `README.md`
 
-## 다음 단계 (7-4 착수 전 결정 필요)
-1. 공통 경제성 기준 값(분석기간·할인율·상승률) 확정 — 기준에 따라 DEMO 대안의 NPV 부호가 바뀜(PR #2 표)
-2. 투자 정책: 연간 예산 한도, 우선순위 가중치(안전·법규·생산중단·중요도·경제성), 고효율 교체 효율 개선률 등 대안 생성 가정값
-3. ESCO·M&V 코드 위치
+## 변경 파일 (7-4)
+- 신규: `services/investment_policy.py`, `services/ai/analyst.py`, `services/ai/analyst_service.py`, `components/policy_view.py`,
+  `pages/07_ai_investment_analyst.py`, `pages/08_settings.py`, `tests/test_phase7_4_policy.py`, `tests/test_phase7_4_analyst.py`, `docs/screenshots/phase7_4/*`
+- 수정: `config.py`(정책값), `database/schema.sql`(컬럼 2개·테이블 1개 추가), `database/db.py`, `database/export_data.py`, `services/economic_basis.py`,
+  `services/lcc_service.py`(기준 지정 인자 추가), `services/lifecycle_service.py`(path 인자 추가), `components/basis_view.py`, `components/lcc_view.py`,
+  `components/terms.py`, `components/sidebar.py`, `pages/03_investment_planning.py`, `pages/04_engineering_review.py`,
+  `tests/test_ui.py`, `tests/test_economic_basis.py`·`tests/test_ai_data.py`(결정된 기본값·가중치 규칙 반영)
+
+## 다음 단계
+1. 물가상승률 2.0 % · 유지관리비 상승률 2.5 % 유지 여부 확인
+2. 7-5 예산 최적화 v0 + 승인 대기함 (연간 예산 한도 설정 후 의미 있음)
+3. 법규 점검 데이터 구조 (긴급성 점수 보완), 고효율 교체 견적 입력
+4. ESCO·M&V 검증 기준 문서 승인 후 구현

@@ -9,15 +9,15 @@ from database import db
 from services import lifecycle_calculator as lc
 
 
-def assets(site_ids=None, current_year: int | None = None) -> pd.DataFrame:
+def assets(site_ids=None, current_year: int | None = None, path=None) -> pd.DataFrame:
     cy = current_year or date.today().year
-    eq = db.list_equipment()
+    eq = db.list_equipment(path=path)
     if site_ids is not None:
         eq = eq[eq.site_id.isin(site_ids)]
     if eq.empty:
         return eq
-    plans = db.list_replacement_plans().set_index("equipment_id")
-    om = db.list_om_costs()
+    plans = db.list_replacement_plans(path).set_index("equipment_id")
+    om = db.list_om_costs(path=path)
     om = om[om.equipment_id.notna()]
     last_om = om[om.year == om.year.max()].groupby("equipment_id").amount.sum() if len(om) else pd.Series(dtype=float)
     rows = []

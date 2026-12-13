@@ -134,7 +134,8 @@ def demo(dbpath):
 
 def _snapshot(path):
     keep = {"ai_runs", "ai_recommendations", "audit_log"}
-    return {t: db.query_df(f"SELECT * FROM {t}", path=path).to_dict("records") for t in db.list_tables(path) if t not in keep}
+    return {t: db.query_df(f"SELECT * FROM {t}", path=path).to_json(orient="records", force_ascii=False)
+            for t in db.list_tables(path) if t not in keep}                 # JSON: NaN == NaN
 
 
 def test_analyst_run_reads_only(demo):
