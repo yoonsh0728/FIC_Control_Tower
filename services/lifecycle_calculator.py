@@ -2,6 +2,7 @@
 
 Replacement timing
   기본 교체 시기 = 설치연도 + 내용연수 (경과 시 '기한 초과', 계획 연도는 사용자 계획 우선)
+  수명 상태(초과·임박·정상) = services/asset_rules.life_state (전 화면 공통)
 Priority
   Lifecycle Risk = 설비 상태(1 양호~5 불량) × 중요도(1~5) → 1~25, 15 이상 Critical
 Energy
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from services import asset_rules as ar
 from services import project_calculator as pc
 
 
@@ -45,14 +47,7 @@ def asset_lifecycle(install_year, design_life, condition, current_year: int, cri
         cost, cost_src = None, "미입력"
     crit = 3 if _isna(criticality) else int(criticality)
     risk = None if _isna(condition) else pc.risk_score(int(condition), crit)
-    if remaining is None:
-        life_state = "판단불가"
-    elif remaining < 0:
-        life_state = "내용연수 초과"
-    elif remaining <= max(1, round(0.2 * life)):
-        life_state = "내용연수 임박"
-    else:
-        life_state = "정상"
+    life_state = ar.life_state(age, life)
     if strategy == "유지":
         year = None
     return dict(age=age, remaining_life=remaining, due_year=due, plan_year=year, year_source=year_src,

@@ -19,6 +19,9 @@ Conventions (shown in the UI)
 * Simple payback = ΔCAPEX / year-1 net saving (≤ 0 → None, never shown as a positive number).
 * Discounted payback = first year cumulative PV(net saving) ≥ ΔCAPEX (interpolated); None if not reached.
 * ROI = (Σ undiscounted net saving over N − ΔCAPEX) / ΔCAPEX × 100.
+* IRR (Phase 7-1) = rate r where −ΔCAPEX + Σ net saving_t / (1+r)^t = 0 over the same cash flows.
+  Always reported as a NOMINAL rate: under the "real" basis the real IRR is converted with Fisher,
+  so both bases give the same IRR (tested). None when ΔCAPEX ≤ 0 or no root in (−99 %, 1000 %).
 Energy: annual energy cost [백만원] = energy use [unit/yr] × unit price [원/unit] / 1,000,000.
 """
 from __future__ import annotations
@@ -135,9 +138,37 @@ class LCCResult:
     simple_payback: float | None = None
     discounted_payback: float | None = None
     roi_pct: float | None = None
+    irr_pct: float | None = None          # nominal, % (Phase 7-1)
     delta_capex: float | None = None
     year1_net_saving: float | None = None
     notes: list[str] = field(default_factory=list)
+
+
+def irr(flows: list[float], lo: float = -0.99, hi: float = 10.0, tol: float = 1e-10) -> float | None:
+    """Internal rate of return of yearly flows (t = 0, 1, ...), by bisection. None if no sign change in [lo, hi]."""
+    if not flows or all(v == 0 for v in flows):
+        return None
+    npv = lambda r: sum(v / (1 + r) ** t for t, v in enumerate(flows))
+    f_lo, f_hi = npv(lo), npv(hi)
+    if f_lo == 0:
+        return lo
+    if f_lo * f_hi > 0:
+        return None
+    for _ in range(300):
+        mid = (lo + hi) / 2
+        f_mid = npv(mid)
+        if abs(f_mid) < tol or (hi - lo) < 1e-12:
+            return mid
+        if f_lo * f_mid < 0:
+            hi = mid
+        else:
+            lo, f_lo = mid, f_mid
+    return (lo + hi) / 2
+
+
+def sign_changes(flows: list[float]) -> int:
+    s = [v for v in flows if v != 0]
+    return sum(1 for x, y in zip(s, s[1:]) if (x > 0) != (y > 0))
 
 
 def lcc(alt: Alternative, a: Assumptions) -> LCCResult:
@@ -198,6 +229,16 @@ def compare(alts: list[Alternative], a: Assumptions, baseline_label: str | None 
                     r.discounted_payback = (t - 1) + (-prev / (cum[t] - prev) if cum[t] != prev else 0)
                     break
             r.roi_pct = (float(saving.sum()) - d_capex) / d_capex * 100
+            cf = [-d_capex] + [float(v) for v in saving.iloc[1:]]
+            k = irr(cf)
+            if k is not None:
+                if a.basis == "real":                      # real cash flows → real IRR → nominal (Fisher)
+                    k = (1 + k) * (1 + a.inflation_rate) - 1
+                r.irr_pct = k * 100
+            else:
+                r.notes.append("IRR 산정 불가 (분석기간 내 순현금흐름 부호 변화 없음)")
+            if sign_changes(cf) > 1:
+                r.notes.append("현금흐름 부호가 여러 번 바뀜 → IRR 해가 여러 개일 수 있음, NPV 기준으로 판단")
         if r.simple_payback is None:
             r.notes.append("연간 순절감액 ≤ 0 → 투자회수 불가")
         if r.discounted_payback is None and r.simple_payback is not None:

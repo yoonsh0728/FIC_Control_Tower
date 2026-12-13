@@ -191,7 +191,7 @@ def _study_detail(sid: int, key: str, sites, projects):
             {"label": "단순 회수기간", "value": "회수 불가" if pd.isna(top_npv["단순 회수(년)"]) else f"{top_npv['단순 회수(년)']:.1f}", "unit": "" if pd.isna(top_npv["단순 회수(년)"]) else "년",
              "sub": "할인 회수 " + ("—" if pd.isna(top_npv["할인 회수(년)"]) else f"{top_npv['할인 회수(년)']:.1f}년")},
             {"label": "ROI", "value": "—" if pd.isna(top_npv["ROI(%)"]) else f"{top_npv['ROI(%)']:.0f}", "unit": "%" if not pd.isna(top_npv["ROI(%)"]) else "",
-             "sub": "분석기간 누적 순편익 / 추가 투자비"},
+             "sub": "IRR " + ("—" if pd.isna(top_npv.get("IRR(%)")) else f"{top_npv['IRR(%)']:.1f}% (명목)") + " · 누적 순편익 / 추가 투자비"},
             {"label": "분석 조건", "value": f"{a.discount_rate*100:.1f}%", "sub": f"할인율 · 에너지 +{a.energy_escalation*100:.1f}%/년 · {'명목' if a.basis == 'nominal' else '실질'}"},
         ])
         g1, g2 = st.columns([1.1, 1], gap="medium")

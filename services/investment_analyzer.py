@@ -127,8 +127,9 @@ def compare(alts: list[AltInput], years: int = 15, discount_rate: float = 0.05,
     crit = {
         "NPV": _norm([r["NPV"] for r in rows], True),
         "초기 투자비": _norm([r["초기 투자비"] for r in rows], False),
-        "투자회수기간": _norm([r.get("증분 회수기간(년)", r["단순 투자회수기간(년)"]) if not (base and a is base)
-                          else 0.0 for r, a in zip(rows, alts)], False) if base else
+        # 기준 대안(추가 투자 없음)은 회수기간이 '해당 없음' → None → 최저점 (Phase 7-1: 이전에는 0년으로 보아 만점)
+        "투자회수기간": _norm([r.get("증분 회수기간(년)") if not (base and a is base)
+                          else None for r, a in zip(rows, alts)], False) if base else
                      _norm([r["단순 투자회수기간(년)"] for r in rows], False),
         "운영 안정성": _norm([r["운영 안정성"] for r in rows], True),
         "생산중단 영향": _norm([r["생산중단 영향"] for r in rows], False),

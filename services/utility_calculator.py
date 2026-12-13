@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from services import asset_rules as ar
+
 # ------------------------------------------------------------------ units
 # Each dimension maps unit -> factor to the dimension's base unit.
 UNIT_DIMENSIONS: dict[str, dict[str, float]] = {
@@ -166,9 +168,10 @@ def equipment_assessment(existing_capacity, required_capacity, install_year, des
     reasons = []
     if gap is not None and gap > 0:
         reasons.append(f"용량 부족 {gap:,.1f}")
-    if life_ratio is not None and life_ratio >= 1:
+    state = ar.life_state(age, design_life_years if design_life_years else None)   # 전 화면 공통 규칙
+    if state == ar.OVERDUE:
         reasons.append(f"내용연수 초과 ({age}/{design_life_years}년)")
-    elif life_ratio is not None and life_ratio >= 0.8:
+    elif state == ar.NEAR:
         reasons.append(f"내용연수 임박 ({age}/{design_life_years}년)")
     if condition_score is not None and condition_score >= 4:
         reasons.append(f"상태 불량 ({condition_score}/5)")
