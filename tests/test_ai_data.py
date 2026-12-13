@@ -92,14 +92,25 @@ def test_policy_versions_and_json(dbpath):
     assert p.id == v1 and json.loads(p.weights_json)["safety"] == 30
 
 
-def test_outcome_basic(dbpath):
+def test_outcome_expected_vs_actual(dbpath):
+    from services import outcomes
     seed_data.seed(dbpath)
     pid = int(db.list_projects(dbpath).id.iloc[0])
-    db.upsert_investment_outcome(dict(project_id=pid, period_start="2025-01-01", period_end="2025-12-31",
-                                      baseline_energy=100, actual_energy=80, adjusted_savings=12.5), path=dbpath)
-    assert db.list_investment_outcomes(pid, dbpath).iloc[0].adjusted_savings == 12.5
-    with pytest.raises(db.ValidationError):
-        db.upsert_investment_outcome(dict(project_id=pid, period_start="2025-12-31", period_end="2025-01-01"), path=dbpath)
+    base = dict(project_id=pid, metric="에너지 사용량", unit="MWh", period_start="2025-01-01", period_end="2025-12-31",
+                baseline_value=10_000, expected_value=8_500, actual_value=8_800, expected_source="LCC 대안 C안")
+    db.upsert_investment_outcome(base, path=dbpath)
+    o = db.list_investment_outcomes(pid, dbpath).iloc[0]
+    assert o.verification_status == "검증 기준 미확정" and pd.isna(o.adjusted_value)
+    c = outcomes.compare(db.list_investment_outcomes(pid, dbpath)).iloc[0]
+    assert c.expected_change == -1500 and c.actual_change == -1200 and c.achievement_pct == pytest.approx(80)
+    assert c.gap_vs_expected == 300 and c.basis.startswith("보정 전")
+    for bad in [dict(adjusted_value=8_600), dict(verification_status="검증 완료"), dict(metric="매출"), dict(unit=""),
+                dict(period_end="2024-12-31")]:
+        with pytest.raises(db.ValidationError):
+            db.upsert_investment_outcome(base | dict(metric="생산량") | bad, path=dbpath)
+    db.upsert_investment_outcome(base | dict(metric="유지관리비", unit="백만원", adjustment_method="승인된 방법 X",
+                                             adjusted_value=1.0, verification_status="검증 완료"), path=dbpath)
+    assert outcomes.compare_row(None, 5, 4)["achievement_pct"] is None
 
 
 def test_demo_history_removed_with_demo(dbpath):

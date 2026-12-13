@@ -441,20 +441,28 @@ CREATE TABLE IF NOT EXISTS investment_policies (             -- 사람이 정하
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS investment_outcomes (             -- 준공 후 성과 (예상 대비 실적, Engine 05)
+CREATE TABLE IF NOT EXISTS investment_outcomes (             -- 준공 후 성과: 예상 대비 실적 (Engine 05)
+    -- 한 행 = 한 투자사업 · 한 지표 · 한 기간. expected 는 투자 결정 당시 예상치(LCC 대안 등), actual 은 실적.
+    -- 생산량 보정·M&V 계산식은 검증 기준 확정 전까지 구현하지 않는다: adjusted_value 는 비워 두고
+    -- verification_status 로 상태를 표시한다 ('검증 완료' 는 보정 방법이 정해진 경우에만 허용).
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    lcc_study_id INTEGER REFERENCES lcc_studies(id) ON DELETE SET NULL,
+    lcc_study_id INTEGER REFERENCES lcc_studies(id) ON DELETE SET NULL,      -- 예상치의 출처 (있으면)
+    expected_source TEXT,                          -- 예: 'LCC 대안 C안', '투자심의 자료', '수기 입력'
+    metric TEXT NOT NULL,                          -- 에너지 사용량 / 에너지 비용 / 유지관리비 / 생산량 / 고장 정지시간 / 기타
+    unit TEXT NOT NULL,                            -- kWh, 백만원, ton, h ...
     period_start TEXT NOT NULL,
     period_end TEXT NOT NULL,
-    baseline_energy REAL, actual_energy REAL, energy_unit TEXT,
-    baseline_om_cost REAL, actual_om_cost REAL,               -- 백만원
-    baseline_output REAL, actual_output REAL, output_unit TEXT,
-    adjustment_method TEXT,                        -- 보정 방법 (ESCO·M&V 기준 확인 후 확정)
-    adjusted_savings REAL,                         -- 보정 후 절감액 (백만원) — 계산식 확정 전에는 입력값
+    baseline_value REAL,                           -- 투자 전 기준선 (같은 기간 길이)
+    expected_value REAL,                           -- 투자 결정 당시 예상한 투자 후 값
+    actual_value REAL,                             -- 실적
+    adjustment_method TEXT,                        -- 보정 방법 (검증 기준 확정 후 기록)
+    adjusted_value REAL,                           -- 보정 후 실적 — 방법이 없으면 저장 불가
+    verification_status TEXT NOT NULL DEFAULT '검증 기준 미확정'
+        CHECK (verification_status IN ('검증 기준 미확정','미검증','검증 완료')),
     data_origin TEXT NOT NULL DEFAULT '실측',
     notes TEXT,
-    UNIQUE (project_id, period_start, period_end)
+    UNIQUE (project_id, metric, period_start, period_end)
 );
 
 CREATE TABLE IF NOT EXISTS ai_runs (                         -- 엔진 실행 기록 (재현성)

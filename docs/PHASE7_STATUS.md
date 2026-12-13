@@ -16,8 +16,10 @@ Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같�
 | 7-5 | 예산 최적화 v0 + 승인 대기함 | 미완성 | — |
 | 7-6 | LLM 검토 보고서 + 숫자 대조 | 미완성 | — |
 
+### 미완성 (검증 기준 확정 전까지 구현하지 않음)
+- ESCO 투자 분석, 생산량 보정, M&V 절감량 산정, 투자성과 검증 정산: 기존 코드 없음(2026-12-13 확인). FIC 내부 신규 기능으로 개발한다. 아래 "ESCO · 성과 검증 설계 방향" 참조.
+
 ### 추가 검증 필요
-- ESCO 투자 분석 · 생산량 보정 · 검증 실적(M&V) · 투자성과 검증: 이 저장소에 코드가 없음. `investment_outcomes` 테이블은 자리만 만들었고, 보정 계산식은 해당 코드 확인 후 그 기준에 맞춘다.
 - Windows 실행(`run_windows.bat`)은 이번 단계에서 실행해 보지 않음.
 - 실제 Claude API 호출(기존 AI Assistant)은 API 키가 없는 환경이라 미검증.
 
@@ -37,7 +39,7 @@ Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같�
 | `asset_events` | 고장·수선·점검·정지 이력 (정지시간, 비용, 생산 손실, 원인, 조치, 데이터 출처) | Facility Lifecycle › Asset History |
 | `asset_readings` | 기간별 에너지 사용량·가동시간·생산량·효율 (데이터 출처) | Facility Lifecycle › Asset History |
 | `investment_policies` | 예산 한도·위험 허용·가중치·필수 규칙·대안 생성 가정 (버전) | 7-4에서 화면 추가 |
-| `investment_outcomes` | 준공 후 기준선 대비 실적, 보정 방법, 보정 후 절감액 | 7-4 이후 (ESCO·M&V 기준 확인 후) |
+| `investment_outcomes` | 투자사업 · 지표 · 기간별 기준선 / 예상치 / 실적, 예상치 출처, 보정 방법·보정 후 실적, 검증 상태 | 7-4 이후 |
 | `ai_runs` | 엔진 실행 기록: 엔진·버전·경제성 기준·정책·입력·결과·사용한 데이터 행 | 7-4 |
 | `ai_recommendations` | AI 제안: 근거(evidence, 출처 필수), AI 설명문(분리), 신뢰도, 상태(제안→검토중→승인/반려/보류→대체됨), 결정자 | 7-5 |
 | `audit_log` | 변경 이력: `db.execute()`를 거치는 모든 등록·수정·삭제를 같은 트랜잭션에 기록 | Asset History › Change History |
@@ -46,6 +48,13 @@ Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같�
 - AI 제안 통제: 근거와 데이터 출처가 없는 제안은 저장 거부. 승인·반려는 결정자 이름 필수, 승인 후 되돌리기 없음(새 제안으로 대체).
 - 데이터 충분도(`services/ai/sufficiency.py`): 낮음 = 설치연도·내용연수·상태 중 누락 → 판정 보류 · 보통 = 중요도 누락 또는 이력 3개 연도 미만 → 규칙 판정만 · 높음 = 모두 입력 + 3개 연도 이상 이력.
 
+## ESCO · 성과 검증 설계 방향 (미완성)
+| 기능 | Phase 7에서 한 것 | 구현 조건 |
+|---|---|---|
+| 투자성과 기록 (예상 대비 실적) | `investment_outcomes`: 한 행 = 투자사업 · 지표(에너지 사용량·에너지 비용·유지관리비·생산량·고장 정지시간·기타) · 기간. 기준선·예상치·실적·예상치 출처 저장. `services/outcomes.py` 는 **보정 전 단순 비교**만 계산 (예상 변화량, 실적 변화량, 달성률, 예상 대비 차이) | 구현 완료 · 테스트 완료 (입력 화면은 7-4) |
+| 생산량 보정 · M&V | 계산식 없음. `adjusted_value` 는 보정 방법(`adjustment_method`)을 함께 적어야만 저장 가능, `검증 완료` 상태도 방법이 있어야 선택 가능. 기본 상태 `검증 기준 미확정` | 검증 기준(기준선 기간, 독립변수, 회귀식 또는 비율 보정, 허용 오차) 문서 승인 후 |
+| ESCO 투자 분석 | 설계만. LCC 엔진(`lcc_calculator`)을 현금흐름 계산 기반으로 쓰고, 그 위에 계약 구조(성과보증형·공유절감형, 계약기간, 절감 분배율, 보증 절감량, ESCO 투자비·금융비용)를 더하는 별도 분석으로 만든다. 발주자 관점과 ESCO 관점 현금흐름을 나눠 NPV·IRR 산출 | 계약 유형과 정산 규칙 확정 후 (테이블 `esco_contracts` 는 그때 추가) |
+
 ## 테스트 (2026-12-13)
 - SQLite: 207 passed, 4 skipped (PostgreSQL 전용)
 - PostgreSQL 16 (로컬 설치, `FIC_TEST_DATABASE_URL`): 207 passed, 4 skipped(SQLite 파일 전용)
@@ -53,7 +62,7 @@ Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같�
 - 7-1 전후 비교(DEMO): 설비 판정 변화 0건, 대안 종합점수 변화 4건(순위 변화 없음) — PR #1 참조
 
 ## 변경 파일 (7-1 ~ 7-3)
-- 신규: `services/asset_rules.py`, `services/economic_basis.py`, `services/ai/__init__.py`, `services/ai/sufficiency.py`,
+- 신규: `services/asset_rules.py`, `services/economic_basis.py`, `services/outcomes.py`, `services/ai/__init__.py`, `services/ai/sufficiency.py`,
   `components/basis_view.py`, `components/asset_history_view.py`, `tests/test_phase7_consistency.py`, `tests/test_economic_basis.py`, `tests/test_ai_data.py`, `docs/PHASE7_STATUS.md`
 - 수정: `database/schema.sql`(테이블 추가만), `database/db.py`, `database/export_data.py`, `database/seed_data.py`,
   `services/utility_calculator.py`, `services/lifecycle_calculator.py`, `services/investment_analyzer.py`, `services/lcc_calculator.py`,

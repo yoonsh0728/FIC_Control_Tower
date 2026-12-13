@@ -1369,27 +1369,42 @@ def list_investment_policies(path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM investment_policies ORDER BY id DESC", path=path)
 
 
+OUTCOME_METRICS = ["에너지 사용량", "에너지 비용", "유지관리비", "생산량", "고장 정지시간", "기타"]
+VERIFICATION_STATUSES = ["검증 기준 미확정", "미검증", "검증 완료"]
+
+
 def upsert_investment_outcome(data: dict, outcome_id: int | None = None, path=None) -> int:
+    """Expected vs actual per project · metric · period. Normalisation / M&V formulas are NOT implemented (Phase 7):
+    an adjusted value may only be stored with its adjustment method, and '검증 완료' requires that method."""
     d = dict(data)
     if not d.get("project_id"):
         raise ValidationError("'투자사업' 을 선택해야 합니다.")
+    d["metric"] = _choice(d.get("metric"), OUTCOME_METRICS, "지표")
+    d["unit"] = _req(d.get("unit"), "단위")
     d["period_start"] = _date(d.get("period_start"), "기간 시작")
     d["period_end"] = _date(d.get("period_end"), "기간 종료")
     if not d["period_start"] or not d["period_end"] or d["period_end"] < d["period_start"]:
         raise ValidationError("성과 측정 기간이 올바르지 않습니다.")
-    for f in ("baseline_energy", "actual_energy", "baseline_om_cost", "actual_om_cost", "baseline_output", "actual_output"):
-        d[f] = _num(d.get(f), f)
-    d["adjusted_savings"] = _num(d.get("adjusted_savings"), "보정 후 절감액", nonneg=False)
+    for f, lab in [("baseline_value", "기준선"), ("expected_value", "예상치"), ("actual_value", "실적"),
+                   ("adjusted_value", "보정 후 실적")]:
+        d[f] = _num(d.get(f), lab, nonneg=False)
+    method = (d.get("adjustment_method") or "").strip() or None
+    d["adjustment_method"] = method
+    d["verification_status"] = _choice(d.get("verification_status") or "검증 기준 미확정", VERIFICATION_STATUSES, "검증 상태")
+    if d["adjusted_value"] is not None and not method:
+        raise ValidationError("보정 후 실적은 보정 방법과 함께만 저장할 수 있습니다 (보정 기준 미확정).")
+    if d["verification_status"] == "검증 완료" and not method:
+        raise ValidationError("'검증 완료' 는 보정 방법이 정해진 경우에만 선택할 수 있습니다.")
     d["data_origin"] = _choice(d.get("data_origin") or "실측", DATA_ORIGINS, "데이터 출처")
-    keys = ["project_id", "lcc_study_id", "period_start", "period_end", "baseline_energy", "actual_energy", "energy_unit",
-            "baseline_om_cost", "actual_om_cost", "baseline_output", "actual_output", "output_unit", "adjustment_method",
-            "adjusted_savings", "data_origin", "notes"]
+    keys = ["project_id", "lcc_study_id", "expected_source", "metric", "unit", "period_start", "period_end",
+            "baseline_value", "expected_value", "actual_value", "adjustment_method", "adjusted_value",
+            "verification_status", "data_origin", "notes"]
     return _insert_or_update("investment_outcomes", {k: d.get(k) for k in keys}, outcome_id, path)
 
 
 def list_investment_outcomes(project_id: int | None = None, path=None) -> pd.DataFrame:
     sql = "SELECT o.*, p.name AS project_name FROM investment_outcomes o JOIN projects p ON p.id=o.project_id"
-    return query_df(sql + (" WHERE o.project_id=?" if project_id else "") + " ORDER BY o.period_start DESC",
+    return query_df(sql + (" WHERE o.project_id=?" if project_id else "") + " ORDER BY o.period_start DESC, o.metric",
                     [project_id] if project_id else [], path)
 
 
