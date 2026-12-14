@@ -376,3 +376,20 @@ def test_validation_page_with_demo_and_real_data(app):
     at.toggle(key="val_demo").set_value(True).run()
     assert not at.exception
     assert any("DEMO 데이터가 포함" in w.value for w in at.warning)
+
+
+@pytest.mark.parametrize("page", [None, "pages/02_facility_portfolio.py", "pages/03_investment_planning.py",
+                                  "pages/04_engineering_review.py", "pages/06_facility_lifecycle.py",
+                                  "pages/07_ai_investment_analyst.py", "pages/09_validation.py"])
+def test_pages_survive_stored_future_install_year(app, page):
+    """Data stored before the input rule (or restored from a backup) with an install year after this year must not
+    stop any screen; the affected rows are flagged and the Validation menu lists them (decision 2026-12-14, A)."""
+    from datetime import date
+    s = db.list_sites(path=app).iloc[0]
+    t = db.list_lookup("equipment_types", app).iloc[0]
+    eid = db.upsert_equipment(dict(site_id=int(s.id), type_id=int(t.id), name="미래연도 UI", capacity_unit="RT",
+                                   install_year=2010, design_life_years=20), path=app)
+    db.execute("UPDATE equipment_systems SET install_year=? WHERE id=?", (date.today().year + 2, eid), app)
+    at = run(page)
+    if page in ("pages/06_facility_lifecycle.py", "pages/07_ai_investment_analyst.py", "pages/09_validation.py"):
+        assert any("설치연도" in w.value and "Validation" in w.value for w in at.warning)
