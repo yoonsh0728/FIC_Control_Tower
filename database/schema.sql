@@ -530,6 +530,34 @@ CREATE TABLE IF NOT EXISTS data_imports (                   -- Phase 8-1 실제 
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS expert_assessments (             -- Phase 8-3 담당자 독립 평가 (append-only, 수정 = 새 행)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL REFERENCES equipment_systems(id) ON DELETE CASCADE,
+    assessor TEXT NOT NULL,
+    assessed_on TEXT NOT NULL,                     -- YYYY-MM-DD
+    data_kind TEXT NOT NULL CHECK (data_kind IN ('실제', '가상')),   -- 가상 = 가상 평가자 (DEMO 설비만)
+    need TEXT NOT NULL,                            -- 지금 필요 / 3년 안 / 필요 없음
+    priority TEXT,                                 -- 상 / 중 / 하
+    alternative TEXT,                              -- 현행 유지 / 동일 사양 교체 / 고효율 교체 / 기타
+    basis TEXT,                                    -- 주된 근거
+    memo TEXT,
+    generator TEXT,                                -- 가상 평가 생성 규칙·시드 (실제는 NULL)
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS judgment_reviews (               -- Phase 8-3 AI 판단과 다른 평가의 사유 기록
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    assessment_id INTEGER NOT NULL REFERENCES expert_assessments(id) ON DELETE CASCADE,
+    equipment_id INTEGER NOT NULL REFERENCES equipment_systems(id) ON DELETE CASCADE,
+    data_kind TEXT NOT NULL CHECK (data_kind IN ('실제', '가상')),
+    topic TEXT NOT NULL,                           -- 교체 필요 여부 / 우선순위 등급 / 추천 대안
+    ai_value TEXT,
+    assessor_value TEXT,
+    reason TEXT NOT NULL,                          -- 데이터 오류 / 데이터 부족 / AI 규칙이 모르는 사정 / 평가자 판단 재검토
+    memo TEXT,
+    ai_snapshot_json TEXT,                         -- 기록 시점의 AI 판단 (규칙이 바뀌어도 당시 비교 재현)
+    reviewer TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS audit_log (                       -- 변경 이력 (append-only)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     table_name TEXT NOT NULL,
