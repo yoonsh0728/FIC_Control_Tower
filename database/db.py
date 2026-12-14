@@ -1498,6 +1498,23 @@ def set_recommendation_status(reco_id: int, status: str, decided_by: str | None 
              note, reco_id), path)
 
 
+# =========================================================== Phase 8-1: data import log (append-only)
+def add_data_import(data: dict, path=None) -> int:
+    keys = ["filename", "file_sha256", "sheets_json", "created", "updated", "unchanged", "skipped_changes", "errors",
+            "failed", "details_json", "actor"]
+    d = dict(data)
+    d["filename"] = _req(d.get("filename"), "파일명")
+    for k in ("sheets_json", "details_json"):
+        if isinstance(d.get(k), (dict, list)):
+            d[k] = _js(d[k])
+    return execute(f"INSERT INTO data_imports({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",
+                   [d.get(k) for k in keys], path)
+
+
+def list_data_imports(path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM data_imports ORDER BY id DESC", path=path)
+
+
 # =========================================================== Phase 7-5d: decision history (append-only)
 def add_investment_decision(data: dict, path=None) -> int:
     d = dict(data)
