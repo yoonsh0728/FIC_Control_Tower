@@ -34,7 +34,7 @@ def _reco(path, rid):
 def _plan(path, eid):
     p = db.list_replacement_plans(path=path)
     p = p[p.equipment_id == eid]
-    return None if p.empty else p.iloc[0].to_dict()
+    return None if p.empty else {k: (None if v != v else v) for k, v in p.iloc[0].to_dict().items()}   # NaN → None
 
 
 def test_new_table_exists_and_is_exported(dbpath):
@@ -113,8 +113,7 @@ def test_approve_with_existing_plan_needs_confirmation(recos):
     after = _plan(path, eid)
     assert out["plan_action"] == dc.PLAN_UPDATED
     assert after["strategy"] == "교체" and after["planned_year"] == 2027 and after["status"] == "예산 반영"
-    assert after["criticality"] == before["criticality"] and (after["project_id"] == before["project_id"] or
-                                                               (after["project_id"] != after["project_id"]))  # NaN==NaN
+    assert after["criticality"] == before["criticality"] and after["project_id"] == before["project_id"]
     assert f"#{rid}" in after["rationale"]
     h = dc.history(reco_id=rid, path=path).iloc[0]
     assert json.loads(h.plan_before_json)["planned_year"] == before["planned_year"]

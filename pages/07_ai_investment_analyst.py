@@ -16,6 +16,7 @@ from services.ai import analyst as an
 from services.ai import analyst_service as svc
 from services.ai import budget as bg
 from services.ai import budget_service as bsvc
+from services.ai import decisions as dcs
 
 setup_page("AI Investment Analyst")
 page_header("AI Investment Analyst", "설비별 교체 대안을 만들고 공통 기준으로 경제성을 계산해, 투자 정책 가중치로 우선순위를 제안합니다",
@@ -242,20 +243,59 @@ with tab_saved:
                          "economic_basis_id", "policy_id"]].rename(columns={
             "id": "제안", "run_id": "실행", "run_at": "실행 시각", "title": "제목", "score": "총점", "confidence": "데이터 충분도",
             "status": "상태", "decided_by": "결정자", "decided_at": "결정 시각", "economic_basis_id": "기준 버전",
-            "policy_id": "정책 버전"}), hide_index=True, use_container_width=True)
+            "policy_id": "정책 버전"}).astype(object).where(lambda x: x.notna(), "—"), hide_index=True, use_container_width=True)
         open_ = rr[rr.status.isin(["제안", "검토중", "보류"])]
         if len(open_):
-            section("Decision (검토·승인)", "승인·반려에는 결정자 이름이 필요합니다")
-            with st.form("ai_decide"):
-                c1, c2, c3 = st.columns(3)
-                rid = c1.selectbox("제안", open_.id, format_func=lambda i: open_.set_index("id").title[i])
-                new = c2.selectbox("결정", ["검토중", "승인", "반려", "보류"])
-                who = c3.text_input("결정자")
-                note = st.text_input("메모")
-                if st.form_submit_button("결정 저장", type="primary"):
-                    try:
-                        db.set_recommendation_status(int(rid), new, who, note)
-                        st.session_state["flash"] = f"제안 #{rid} → {new}"
-                        st.rerun()
-                    except db.ValidationError as e:
-                        st.error(str(e))
+            section("Approval Inbox (승인 대기함)", "제안 → 검토중 → 승인 / 반려 / 보류 · 승인·반려에는 결정자 이름이 필요합니다")
+            c1, c2, c3 = st.columns(3)
+            rid = int(c1.selectbox("제안", open_.id, format_func=lambda i: f"제안 {i} · " + open_.set_index("id").title[i], key="dc_reco"))
+            cur_st = open_.set_index("id").status[rid]
+            opts = [x for x in ["검토중", "승인", "반려", "보류"] if x in db.RECO_TRANSITIONS.get(cur_st, set())]
+            new = c2.selectbox(f"결정 (현재: {cur_st})", opts, key="dc_new")
+            who = c3.text_input("결정자", key="dc_who")
+            note = st.text_input("메모", key="dc_note")
+            link, year, confirm, prop = False, None, False, None
+            if new == "승인":
+                c1, c2 = st.columns([1, 2])
+                link = c1.checkbox("교체계획에 연결", value=True, key="dc_link",
+                                   help="승인안을 Facility Lifecycle 의 교체계획(replacement plan)에 반영합니다")
+                if link:
+                    year = int(c2.number_input("예산 연도 (계획 연도)", min_value=1950, max_value=2100, value=CY + 1, step=1,
+                                               key="dc_year"))
+                    prop = dcs.plan_proposal(rid, year)
+                    if prop["proposed"] is None:
+                        st.error(f"교체계획에 연결할 수 없습니다: {prop['reason']}")
+                    elif prop["protected"]:
+                        st.warning(f"{prop['reason']}. 제안 상태만 '승인'으로 바뀌고 계획은 그대로 둡니다.")
+                    elif not prop["changes"]:
+                        st.info("기존 교체계획과 같습니다 — 계획은 다시 쓰지 않습니다.")
+                    else:
+                        st.markdown("**교체계획 변경 내용** " + ("(신규 생성)" if prop["current"] is None else "(기존 계획 대비)"))
+                        st.dataframe(pd.DataFrame([{"항목": c["label"], "현재": "—" if c["current"] is None else str(c["current"]),
+                                                    "승인 후": "—" if c["proposed"] is None else str(c["proposed"])}
+                                                   for c in prop["changes"]]), hide_index=True, use_container_width=True)
+                        st.caption("중요도·연결 투자사업은 기존 값을 유지합니다. 투자비는 저장된 제안의 계산 근거(E03) 값입니다.")
+                        if prop["current"] is not None:
+                            confirm = st.checkbox("기존 계획 변경 확인", key="dc_confirm")
+            if st.button("결정 저장", type="primary", key="dc_save"):
+                try:
+                    out = dcs.decide(rid, new, who, note or None, budget_year=year, link_plan=link, confirm_overwrite=confirm)
+                    st.session_state["flash"] = f"제안 #{rid}: {out['from']} → {out['to']} · 교체계획 {out['plan_action']}"
+                    st.rerun()
+                except db.ValidationError as e:
+                    st.error(str(e))
+        section("Decision History (결정 이력)", "결정마다 한 줄씩 보존 (수정·삭제 없음) · 교체계획 변경 전후 값 포함")
+        hist = dcs.history()
+        if hist.empty:
+            st.caption("아직 결정 이력이 없습니다.")
+        else:
+            st.dataframe(hist[["id", "recommendation_id", "from_status", "to_status", "decided_by", "note", "budget_year",
+                               "plan_action", "created_at"]].rename(columns={
+                "id": "이력", "recommendation_id": "제안", "from_status": "이전 상태", "to_status": "결정", "decided_by": "결정자",
+                "note": "메모", "budget_year": "예산 연도", "plan_action": "교체계획", "created_at": "시각"}).fillna("—"),
+                hide_index=True, use_container_width=True)
+            with st.expander("교체계획 변경 기록 (audit_log)"):
+                al = db.list_audit_log("replacement_plans", limit=100)
+                st.dataframe(al[["id", "action", "params_json", "actor", "at"]].rename(columns={
+                    "id": "기록", "action": "작업", "params_json": "값", "actor": "사용자", "at": "시각"}).fillna("—"),
+                    hide_index=True, use_container_width=True)
