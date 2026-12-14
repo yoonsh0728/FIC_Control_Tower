@@ -72,7 +72,8 @@ kpi_row([
      "tone": "bad" if len(A) and (A.risk >= 15).any() else None},
 ])
 
-tab_a, tab_om, tab_en, tab_lcc = st.tabs(["Assets & Replacement (설비·교체계획)", "O&M Cost (운영·유지보수비)", "Energy (에너지 관리)", "Life Cycle Cost (생애주기 비용·교체 판단)"])
+tab_a, tab_om, tab_en, tab_lcc, tab_hist = st.tabs(["Assets & Replacement (설비·교체계획)", "O&M Cost (운영·유지보수비)", "Energy (에너지 관리)",
+                                                  "Life Cycle Cost (생애주기 비용·교체 판단)", "Asset History (설비 이력·데이터 충분도)"])
 
 # ================================================================ assets & replacement plan
 with tab_a:
@@ -333,6 +334,10 @@ with tab_en:
 # ================================================================ LCC (Phase 3)
 with tab_lcc:
     lcc_view.render("fl_lcc")
+
+with tab_hist:
+    from components import asset_history_view
+    asset_history_view.render(sids)
 
 with st.expander("산출 기준 · Definitions"):
     st.markdown(f"""

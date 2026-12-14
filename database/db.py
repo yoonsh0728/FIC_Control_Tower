@@ -101,9 +101,92 @@ def query_df(sql: str, params: Iterable[Any] = (), path=None) -> pd.DataFrame:
 
 
 def execute(sql: str, params: Iterable[Any] = (), path=None) -> int:
+    params = list(params)
     with get_conn(path) as conn:
-        cur = conn.execute(sql, list(params))
-        return cur.lastrowid
+        w = _write_target(sql) if _AUDIT["on"] else None
+        before = _row(conn, w[1], params[-1]) if w and w[2] and w[0] in ("UPDATE", "DELETE") and params else None
+        cur = conn.execute(sql, params)
+        rid = cur.lastrowid
+        if w:
+            _audit(conn, w, params, before, rid)
+        return rid
+
+
+# ---------------------------------------------------------------- audit log (Phase 7-3)
+# Every INSERT / UPDATE / DELETE that goes through execute() is written to audit_log in the same transaction.
+# Statements addressed by "WHERE id=?" record the row before and after; others (upserts keyed by
+# site/year, month ...) record their parameters. DEMO loading is not logged (audit_paused). Cascaded
+# child deletes are not logged row by row: the parent DELETE row is the record.
+import json as _json
+import os as _os
+import re as _re
+
+_AUDIT = {"on": True}
+_NO_AUDIT = {"audit_log", "app_settings", "ai_runs"}
+_WRITE_RE = _re.compile(r"^\s*(INSERT|UPDATE|DELETE)\s+(?:OR\s+\w+\s+)?(?:INTO\s+|FROM\s+)?(\w+)", _re.I)
+
+
+@contextmanager
+def audit_paused():
+    prev = _AUDIT["on"]
+    _AUDIT["on"] = False
+    try:
+        yield
+    finally:
+        _AUDIT["on"] = prev
+
+
+def _write_target(sql: str):
+    m = _WRITE_RE.match(sql)
+    if not m or m.group(2).lower() in _NO_AUDIT:
+        return None
+    by_id = bool(_re.search(r"WHERE\s+id\s*=\s*\?\s*$", sql.strip(), _re.I))
+    act = m.group(1).upper()
+    if act == "INSERT" and _re.search(r"ON\s+CONFLICT", sql, _re.I):
+        act = "UPSERT"
+    return act, m.group(2), by_id
+
+
+def _row(conn, table, rid):
+    try:
+        r = conn.execute(f"SELECT * FROM {table} WHERE id=?", (rid,)).fetchone()
+    except Exception:
+        return None
+    return None if r is None else {k: r[k] for k in r.keys()}
+
+
+def _js(v):
+    return None if v is None else _json.dumps(v, ensure_ascii=False, default=str)
+
+
+def _audit(conn, w, params, before, rid):
+    act, table, by_id = w
+    row_id, after, p = None, None, None
+    if act == "INSERT" and rid:
+        row_id, after = rid, _row(conn, table, rid)
+    elif by_id and act in ("UPDATE", "DELETE"):
+        row_id = params[-1]
+        after = _row(conn, table, row_id) if act == "UPDATE" else None
+    else:
+        p = params
+    conn.execute("INSERT INTO audit_log(table_name, row_id, action, before_json, after_json, params_json, actor) "
+                 "VALUES (?,?,?,?,?,?,?)",
+                 (table, None if row_id is None else str(row_id), act, _js(before), _js(after), _js(p),
+                  _os.environ.get("FIC_USER", "app")))
+
+
+def list_audit_log(table: str | None = None, row_id=None, limit: int = 500, path=None) -> pd.DataFrame:
+    sql, prm = "SELECT * FROM audit_log", []
+    cond = []
+    if table:
+        cond.append("table_name=?")
+        prm.append(table)
+    if row_id is not None:
+        cond.append("row_id=?")
+        prm.append(str(row_id))
+    if cond:
+        sql += " WHERE " + " AND ".join(cond)
+    return query_df(sql + f" ORDER BY id DESC LIMIT {int(limit)}", prm, path)
 
 
 # ---------------------------------------------------------------- validation
@@ -216,7 +299,10 @@ def delete_site(site_id: int, path=None) -> None:
             raise ValidationError(f"연결된 설비·유틸리티 검토 {m}건이 있어 삭제할 수 없습니다. Engineering Review에서 먼저 정리하세요.")
         if n:
             raise ValidationError(f"연결된 투자 프로젝트 {n}건이 있어 삭제할 수 없습니다. 프로젝트를 먼저 정리하세요.")
+        before = _row(conn, "sites", site_id) if _AUDIT["on"] else None
         conn.execute("DELETE FROM sites WHERE id=?", (site_id,))
+        if _AUDIT["on"]:
+            _audit(conn, ("DELETE", "sites", True), [site_id], before, None)
 
 
 def list_sites(path=None) -> pd.DataFrame:
@@ -415,6 +501,8 @@ def delete_demo_data(path=None) -> None:
     with get_conn(path) as conn:
         conn.execute("DELETE FROM fx_rates WHERE is_demo=1")
         conn.execute("DELETE FROM economic_basis WHERE is_demo=1")
+        conn.execute("DELETE FROM asset_events WHERE is_demo=1")
+        conn.execute("DELETE FROM asset_readings WHERE is_demo=1")
         for t in ("lcc_studies", "design_reviews", "utility_reviews", "om_costs", "energy_usage", "equipment_systems"):
             conn.execute(f"DELETE FROM {t} WHERE is_demo=1")
         conn.execute("DELETE FROM projects WHERE is_demo=1")
@@ -1142,6 +1230,235 @@ def add_economic_basis(data: dict, path=None) -> int:
 
 def list_economic_basis(path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM economic_basis ORDER BY id DESC", path=path)
+
+
+# =========================================================== Phase 7-3: AI-ready data
+EVENT_TYPES = ["고장", "수선", "예방정비", "점검", "계획정지", "기타"]
+DATA_ORIGINS = ["실측", "추정", "제조사 자료", "기타"]
+RECO_STATUSES = ["제안", "검토중", "승인", "반려", "보류", "대체됨"]
+# 허용 상태 전이: 승인·반려는 사람만 (decided_by 필수), 승인 이후 되돌리기 없음 (새 제안으로 대체)
+RECO_TRANSITIONS = {"제안": {"검토중", "승인", "반려", "보류", "대체됨"}, "검토중": {"승인", "반려", "보류", "대체됨"},
+                    "보류": {"검토중", "승인", "반려", "대체됨"}, "승인": {"대체됨"}, "반려": {"대체됨"}, "대체됨": set()}
+
+
+def _num(v, label, nonneg=True):
+    if v in (None, "") or (isinstance(v, float) and v != v):
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise ValidationError(f"'{label}' 은(는) 숫자여야 합니다.")
+    if nonneg and x < 0:
+        raise ValidationError(f"'{label}' 은(는) 음수일 수 없습니다.")
+    return x
+
+
+def upsert_asset_event(data: dict, event_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("equipment_id"):
+        raise ValidationError("'설비' 를 선택해야 합니다.")
+    d["event_date"] = _date(d.get("event_date"), "발생일")
+    if not d["event_date"]:
+        raise ValidationError("'발생일' 은(는) 필수 입력입니다.")
+    from datetime import date as _d
+    if d["event_date"] > _d.today().isoformat():
+        raise ValidationError("'발생일' 이 오늘 이후입니다.")
+    d["event_type"] = _choice(d.get("event_type"), EVENT_TYPES, "유형")
+    for f, lab in [("downtime_hours", "정지시간"), ("production_loss", "생산 손실"), ("cost", "비용")]:
+        d[f] = _num(d.get(f), lab)
+    d["data_origin"] = _choice(d.get("data_origin") or "실측", DATA_ORIGINS, "데이터 출처")
+    d.setdefault("is_demo", 0)
+    keys = ["equipment_id", "event_date", "event_type", "downtime_hours", "production_loss", "cost", "cause", "action",
+            "data_origin", "is_demo"]
+    d = {k: d.get(k) for k in keys}
+    if event_id:
+        d.pop("is_demo")
+    return _insert_or_update("asset_events", d, event_id, path)
+
+
+def delete_asset_event(event_id: int, path=None):
+    execute("DELETE FROM asset_events WHERE id=?", (event_id,), path)
+
+
+def list_asset_events(equipment_id: int | None = None, site_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT ev.*, e.name AS equipment_name, e.site_id, s.name AS site_name
+             FROM asset_events ev JOIN equipment_systems e ON e.id=ev.equipment_id JOIN sites s ON s.id=e.site_id"""
+    cond, prm = [], []
+    if equipment_id:
+        cond.append("ev.equipment_id=?")
+        prm.append(equipment_id)
+    if site_id:
+        cond.append("e.site_id=?")
+        prm.append(site_id)
+    if cond:
+        sql += " WHERE " + " AND ".join(cond)
+    return query_df(sql + " ORDER BY ev.event_date DESC, ev.id DESC", prm, path)
+
+
+def upsert_asset_reading(data: dict, reading_id: int | None = None, path=None) -> int:
+    d = dict(data)
+    if not d.get("equipment_id"):
+        raise ValidationError("'설비' 를 선택해야 합니다.")
+    d["period_start"] = _date(d.get("period_start"), "기간 시작")
+    d["period_end"] = _date(d.get("period_end"), "기간 종료")
+    if not d["period_start"] or not d["period_end"]:
+        raise ValidationError("'기간 시작·종료' 는 필수 입력입니다.")
+    if d["period_end"] < d["period_start"]:
+        raise ValidationError("'기간 종료' 가 시작보다 앞섭니다.")
+    for f, lab in [("energy_use", "에너지 사용량"), ("operating_hours", "가동시간"), ("output", "생산량"), ("efficiency", "효율")]:
+        d[f] = _num(d.get(f), lab)
+    from datetime import date as _d
+    if d["operating_hours"] is not None:
+        days = (_d.fromisoformat(d["period_end"]) - _d.fromisoformat(d["period_start"])).days + 1
+        if d["operating_hours"] > days * 24:
+            raise ValidationError(f"'가동시간' {d['operating_hours']:,.0f}h 가 기간({days}일 = {days * 24}h)을 넘습니다.")
+    if d["energy_use"] is not None and not (d.get("energy_unit") or "").strip():
+        raise ValidationError("에너지 사용량을 입력하면 '단위' 도 입력해야 합니다.")
+    d["data_origin"] = _choice(d.get("data_origin") or "실측", DATA_ORIGINS, "데이터 출처")
+    d.setdefault("is_demo", 0)
+    keys = ["equipment_id", "period_start", "period_end", "energy_use", "energy_unit", "operating_hours", "output",
+            "output_unit", "efficiency", "efficiency_unit", "data_origin", "notes", "is_demo"]
+    d = {k: d.get(k) for k in keys}
+    if reading_id:
+        d.pop("is_demo")
+    return _insert_or_update("asset_readings", d, reading_id, path)
+
+
+def delete_asset_reading(reading_id: int, path=None):
+    execute("DELETE FROM asset_readings WHERE id=?", (reading_id,), path)
+
+
+def list_asset_readings(equipment_id: int | None = None, site_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT r.*, e.name AS equipment_name, e.site_id, s.name AS site_name
+             FROM asset_readings r JOIN equipment_systems e ON e.id=r.equipment_id JOIN sites s ON s.id=e.site_id"""
+    cond, prm = [], []
+    if equipment_id:
+        cond.append("r.equipment_id=?")
+        prm.append(equipment_id)
+    if site_id:
+        cond.append("e.site_id=?")
+        prm.append(site_id)
+    if cond:
+        sql += " WHERE " + " AND ".join(cond)
+    return query_df(sql + " ORDER BY r.period_start DESC, r.id DESC", prm, path)
+
+
+def add_investment_policy(data: dict, path=None) -> int:
+    """Insert-only versions, like economic_basis."""
+    d = dict(data)
+    d["name"] = _req(d.get("name"), "정책명")
+    d["annual_budget"] = _num(d.get("annual_budget"), "연간 예산 한도")
+    d["effective_from"] = _date(d.get("effective_from"), "적용 시작일")
+    if not d["effective_from"]:
+        raise ValidationError("'적용 시작일' 은(는) 필수 입력입니다.")
+    for f in ("weights_json", "assumptions_json"):
+        v = d.get(f)
+        if isinstance(v, (dict, list)):
+            d[f] = _json.dumps(v, ensure_ascii=False)
+        elif v not in (None, ""):
+            try:
+                _json.loads(v)
+            except ValueError:
+                raise ValidationError(f"'{f}' 은(는) JSON 형식이어야 합니다.")
+    keys = ["name", "annual_budget", "risk_tolerance", "weights_json", "mandatory_rules", "assumptions_json",
+            "effective_from", "approved_by", "notes"]
+    return _insert_or_update("investment_policies", {k: d.get(k) for k in keys}, None, path)
+
+
+def list_investment_policies(path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM investment_policies ORDER BY id DESC", path=path)
+
+
+OUTCOME_METRICS = ["에너지 사용량", "에너지 비용", "유지관리비", "생산량", "고장 정지시간", "기타"]
+VERIFICATION_STATUSES = ["검증 기준 미확정", "미검증", "검증 완료"]
+
+
+def upsert_investment_outcome(data: dict, outcome_id: int | None = None, path=None) -> int:
+    """Expected vs actual per project · metric · period. Normalisation / M&V formulas are NOT implemented (Phase 7):
+    an adjusted value may only be stored with its adjustment method, and '검증 완료' requires that method."""
+    d = dict(data)
+    if not d.get("project_id"):
+        raise ValidationError("'투자사업' 을 선택해야 합니다.")
+    d["metric"] = _choice(d.get("metric"), OUTCOME_METRICS, "지표")
+    d["unit"] = _req(d.get("unit"), "단위")
+    d["period_start"] = _date(d.get("period_start"), "기간 시작")
+    d["period_end"] = _date(d.get("period_end"), "기간 종료")
+    if not d["period_start"] or not d["period_end"] or d["period_end"] < d["period_start"]:
+        raise ValidationError("성과 측정 기간이 올바르지 않습니다.")
+    for f, lab in [("baseline_value", "기준선"), ("expected_value", "예상치"), ("actual_value", "실적"),
+                   ("adjusted_value", "보정 후 실적")]:
+        d[f] = _num(d.get(f), lab, nonneg=False)
+    method = (d.get("adjustment_method") or "").strip() or None
+    d["adjustment_method"] = method
+    d["verification_status"] = _choice(d.get("verification_status") or "검증 기준 미확정", VERIFICATION_STATUSES, "검증 상태")
+    if d["adjusted_value"] is not None and not method:
+        raise ValidationError("보정 후 실적은 보정 방법과 함께만 저장할 수 있습니다 (보정 기준 미확정).")
+    if d["verification_status"] == "검증 완료" and not method:
+        raise ValidationError("'검증 완료' 는 보정 방법이 정해진 경우에만 선택할 수 있습니다.")
+    d["data_origin"] = _choice(d.get("data_origin") or "실측", DATA_ORIGINS, "데이터 출처")
+    keys = ["project_id", "lcc_study_id", "expected_source", "metric", "unit", "period_start", "period_end",
+            "baseline_value", "expected_value", "actual_value", "adjustment_method", "adjusted_value",
+            "verification_status", "data_origin", "notes"]
+    return _insert_or_update("investment_outcomes", {k: d.get(k) for k in keys}, outcome_id, path)
+
+
+def list_investment_outcomes(project_id: int | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT o.*, p.name AS project_name FROM investment_outcomes o JOIN projects p ON p.id=o.project_id"
+    return query_df(sql + (" WHERE o.project_id=?" if project_id else "") + " ORDER BY o.period_start DESC, o.metric",
+                    [project_id] if project_id else [], path)
+
+
+def record_ai_run(engine: str, engine_version: str, inputs, outputs=None, sources=None, economic_basis_id=None,
+                  policy_id=None, status: str = "완료", error: str | None = None, path=None) -> int:
+    if status not in ("완료", "실패"):
+        raise ValidationError("status 는 완료 또는 실패")
+    return execute("""INSERT INTO ai_runs(engine, engine_version, economic_basis_id, policy_id, inputs_json, outputs_json,
+                      sources_json, status, error) VALUES (?,?,?,?,?,?,?,?,?)""",
+                   (_req(engine, "engine"), _req(engine_version, "engine_version"), economic_basis_id, policy_id,
+                    _js(inputs), _js(outputs), _js(sources), status, error), path)
+
+
+def list_ai_runs(engine: str | None = None, path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM ai_runs" + (" WHERE engine=?" if engine else "") + " ORDER BY id DESC",
+                    [engine] if engine else [], path)
+
+
+def add_ai_recommendation(data: dict, path=None) -> int:
+    """Engine output only. `evidence` (calculated values + sources) is required: a recommendation without evidence is refused."""
+    d = dict(data)
+    if not d.get("run_id"):
+        raise ValidationError("AI 제안에는 실행 기록(run_id)이 필요합니다.")
+    if d.get("target_type") not in ("equipment", "project", "site", "portfolio"):
+        raise ValidationError("target_type 이 올바르지 않습니다.")
+    ev = d.get("evidence")
+    if not ev or (isinstance(ev, dict) and not ev.get("sources")):
+        raise ValidationError("AI 제안에는 계산 근거와 데이터 출처(evidence.sources)가 필요합니다.")
+    row = {"run_id": d["run_id"], "target_type": d["target_type"], "equipment_id": d.get("equipment_id"),
+           "project_id": d.get("project_id"), "site_id": d.get("site_id"), "kind": _req(d.get("kind"), "kind"),
+           "title": _req(d.get("title"), "title"), "score": _num(d.get("score"), "score", nonneg=False),
+           "evidence_json": _js(ev), "narrative": d.get("narrative"), "confidence": d.get("confidence"), "status": "제안"}
+    return _insert_or_update("ai_recommendations", row, None, path)
+
+
+def set_recommendation_status(reco_id: int, status: str, decided_by: str | None = None, note: str | None = None,
+                              path=None) -> None:
+    cur = query_df("SELECT status FROM ai_recommendations WHERE id=?", (reco_id,), path)
+    if cur.empty:
+        raise ValidationError("제안을 찾을 수 없습니다.")
+    old = cur.iloc[0].status
+    if status not in RECO_TRANSITIONS.get(old, set()):
+        raise ValidationError(f"'{old}' → '{status}' 로 바꿀 수 없습니다.")
+    if status in ("승인", "반려") and not (decided_by or "").strip():
+        raise ValidationError("승인·반려에는 결정자 이름이 필요합니다.")
+    from datetime import datetime as _dt
+    execute("UPDATE ai_recommendations SET status=?, decided_by=?, decided_at=?, decision_note=? WHERE id=?",
+            (status, decided_by, _dt.now().isoformat(timespec="seconds") if status in ("승인", "반려", "보류") else None,
+             note, reco_id), path)
+
+
+def list_ai_recommendations(status: str | None = None, path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM ai_recommendations" + (" WHERE status=?" if status else "") + " ORDER BY id DESC",
+                    [status] if status else [], path)
 
 
 # =========================================================== App settings (one-time flags)

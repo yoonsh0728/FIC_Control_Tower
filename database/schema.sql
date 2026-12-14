@@ -391,3 +391,124 @@ CREATE TABLE IF NOT EXISTS economic_basis (
     is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ============================ Phase 7-3: AI-ready data (additive; existing tables unchanged) ============================
+-- Data origin used on every measured value: 실측 (measured) / 추정 (estimated) / 제조사 자료 (vendor) / 기타
+CREATE TABLE IF NOT EXISTS asset_events (                    -- 고장·수선·점검·정지 이벤트 (Engine 01·02)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL REFERENCES equipment_systems(id) ON DELETE CASCADE,
+    event_date TEXT NOT NULL,                      -- YYYY-MM-DD
+    event_type TEXT NOT NULL,                      -- 고장 / 수선 / 예방정비 / 점검 / 계획정지 / 기타
+    downtime_hours REAL CHECK (downtime_hours IS NULL OR downtime_hours >= 0),
+    production_loss REAL CHECK (production_loss IS NULL OR production_loss >= 0),   -- 생산 손실 (백만원)
+    cost REAL CHECK (cost IS NULL OR cost >= 0),   -- 백만원
+    cause TEXT,
+    action TEXT,
+    data_origin TEXT NOT NULL DEFAULT '실측',
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS asset_readings (                  -- 기간별 설비 운영 측정 (Engine 01·02)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL REFERENCES equipment_systems(id) ON DELETE CASCADE,
+    period_start TEXT NOT NULL,                    -- YYYY-MM-DD
+    period_end TEXT NOT NULL,
+    energy_use REAL CHECK (energy_use IS NULL OR energy_use >= 0),
+    energy_unit TEXT,                              -- kWh / MWh / Nm3 / m3 ...
+    operating_hours REAL CHECK (operating_hours IS NULL OR operating_hours >= 0),
+    output REAL CHECK (output IS NULL OR output >= 0),   -- 생산량·처리량 (단위는 output_unit)
+    output_unit TEXT,
+    efficiency REAL CHECK (efficiency IS NULL OR efficiency >= 0),   -- 설비별 효율 지표 (COP, kW/RT 등)
+    efficiency_unit TEXT,
+    data_origin TEXT NOT NULL DEFAULT '실측',
+    notes TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (equipment_id, period_start, period_end)
+);
+
+CREATE TABLE IF NOT EXISTS investment_policies (             -- 사람이 정하는 투자 원칙 (Engine 04·05), 버전형
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    annual_budget REAL CHECK (annual_budget IS NULL OR annual_budget >= 0),   -- 백만원
+    risk_tolerance TEXT,                           -- 보수적 / 중립 / 적극적
+    weights_json TEXT,                             -- 우선순위 가중치 {"safety":..,"legal":..}
+    mandatory_rules TEXT,                          -- 필수 투자 규칙 (안전·법규)
+    assumptions_json TEXT,                         -- 대안 생성용 가정값 (예: 고효율 교체 효율 개선률)
+    effective_from TEXT NOT NULL,
+    approved_by TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS investment_outcomes (             -- 준공 후 성과: 예상 대비 실적 (Engine 05)
+    -- 한 행 = 한 투자사업 · 한 지표 · 한 기간. expected 는 투자 결정 당시 예상치(LCC 대안 등), actual 은 실적.
+    -- 생산량 보정·M&V 계산식은 검증 기준 확정 전까지 구현하지 않는다: adjusted_value 는 비워 두고
+    -- verification_status 로 상태를 표시한다 ('검증 완료' 는 보정 방법이 정해진 경우에만 허용).
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    lcc_study_id INTEGER REFERENCES lcc_studies(id) ON DELETE SET NULL,      -- 예상치의 출처 (있으면)
+    expected_source TEXT,                          -- 예: 'LCC 대안 C안', '투자심의 자료', '수기 입력'
+    metric TEXT NOT NULL,                          -- 에너지 사용량 / 에너지 비용 / 유지관리비 / 생산량 / 고장 정지시간 / 기타
+    unit TEXT NOT NULL,                            -- kWh, 백만원, ton, h ...
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    baseline_value REAL,                           -- 투자 전 기준선 (같은 기간 길이)
+    expected_value REAL,                           -- 투자 결정 당시 예상한 투자 후 값
+    actual_value REAL,                             -- 실적
+    adjustment_method TEXT,                        -- 보정 방법 (검증 기준 확정 후 기록)
+    adjusted_value REAL,                           -- 보정 후 실적 — 방법이 없으면 저장 불가
+    verification_status TEXT NOT NULL DEFAULT '검증 기준 미확정'
+        CHECK (verification_status IN ('검증 기준 미확정','미검증','검증 완료')),
+    data_origin TEXT NOT NULL DEFAULT '실측',
+    notes TEXT,
+    UNIQUE (project_id, metric, period_start, period_end)
+);
+
+CREATE TABLE IF NOT EXISTS ai_runs (                         -- 엔진 실행 기록 (재현성)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    engine TEXT NOT NULL,                          -- E01 ~ E05, narrative
+    engine_version TEXT NOT NULL,
+    economic_basis_id INTEGER REFERENCES economic_basis(id) ON DELETE SET NULL,
+    policy_id INTEGER REFERENCES investment_policies(id) ON DELETE SET NULL,
+    inputs_json TEXT NOT NULL,                     -- 입력 스냅샷
+    outputs_json TEXT,
+    sources_json TEXT,                             -- 사용한 데이터 행 [{"table":..,"id":..}]
+    status TEXT NOT NULL DEFAULT '완료',            -- 완료 / 실패
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS ai_recommendations (              -- AI 제안 + 사람 승인 (Engine 05)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL REFERENCES ai_runs(id) ON DELETE RESTRICT,
+    target_type TEXT NOT NULL CHECK (target_type IN ('equipment','project','site','portfolio')),
+    equipment_id INTEGER REFERENCES equipment_systems(id) ON DELETE SET NULL,
+    project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    site_id INTEGER REFERENCES sites(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL,                            -- 투자 필요성 / 대안 / 우선순위 / 예산 배분 / 보고서
+    title TEXT NOT NULL,
+    score REAL,
+    evidence_json TEXT NOT NULL,                   -- 계산값 + 근거 (엔진 산출, 숫자의 유일한 출처)
+    narrative TEXT,                                -- AI 설명문 (LLM, 계산값과 분리)
+    confidence TEXT,                               -- 높음 / 보통 / 낮음 (데이터 충분도)
+    status TEXT NOT NULL DEFAULT '제안' CHECK (status IN ('제안','검토중','승인','반려','보류','대체됨')),
+    decided_by TEXT, decided_at TEXT, decision_note TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (                       -- 변경 이력 (append-only)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    table_name TEXT NOT NULL,
+    row_id TEXT,
+    action TEXT NOT NULL,                          -- INSERT / UPDATE / DELETE / UPSERT
+    before_json TEXT,
+    after_json TEXT,
+    params_json TEXT,                              -- id 로 행을 찾을 수 없는 문장은 파라미터만 기록
+    actor TEXT,
+    at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ix_events_equip ON asset_events(equipment_id);
+CREATE INDEX IF NOT EXISTS ix_readings_equip ON asset_readings(equipment_id);
+CREATE INDEX IF NOT EXISTS ix_reco_status ON ai_recommendations(status);
+CREATE INDEX IF NOT EXISTS ix_audit_table ON audit_log(table_name, row_id);

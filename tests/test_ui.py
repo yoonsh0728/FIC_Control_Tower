@@ -206,3 +206,14 @@ def test_economic_basis_tab_saves_version(app):
 def test_alternatives_cross_check_rendered(app):
     at = run("pages/03_investment_planning.py")
     assert any(e.label.startswith("Engine Cross-check") for e in at.expander)
+
+
+def test_asset_history_tab_add_event(app):
+    at = run("pages/06_facility_lifecycle.py")
+    assert any("데이터 충분도" in str(e.label) for e in at.metric) or any("충분도" in m.body for m in at.markdown)
+    btn = next(b for b in at.button if b.label == "추가" and "ev_form" in str(b.form_id))
+    before = len(db.list_asset_events(path=app))
+    btn.click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(db.list_asset_events(path=app)) == before + 1
+    assert db.list_audit_log("asset_events", path=app).iloc[0].action == "INSERT"
