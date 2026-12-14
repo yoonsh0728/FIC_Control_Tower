@@ -514,6 +514,22 @@ CREATE TABLE IF NOT EXISTS investment_decisions (           -- Phase 7-5d 제안
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS data_imports (                   -- Phase 8-1 실제 데이터 가져오기 이력 (append-only)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    filename TEXT NOT NULL,
+    file_sha256 TEXT,
+    sheets_json TEXT,                              -- 시트별 행 수
+    created INTEGER NOT NULL DEFAULT 0,            -- 신규 반영
+    updated INTEGER NOT NULL DEFAULT 0,            -- 변경 반영 (확인 후)
+    unchanged INTEGER NOT NULL DEFAULT 0,          -- 기존과 같음
+    skipped_changes INTEGER NOT NULL DEFAULT 0,    -- 변경 확인 안 해서 건너뜀
+    errors INTEGER NOT NULL DEFAULT 0,             -- 오류 행 (건너뜀)
+    failed INTEGER NOT NULL DEFAULT 0,             -- 반영 중 실패
+    details_json TEXT,                             -- 오류·실패 행 목록
+    actor TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (                       -- 변경 이력 (append-only)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     table_name TEXT NOT NULL,

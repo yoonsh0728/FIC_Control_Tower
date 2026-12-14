@@ -344,3 +344,12 @@ def test_ai_analyst_approval_inbox_links_plan(app):
     h = dc.history(path=app)
     assert len(h) == 1 and h.to_status.iloc[0] == "승인"
     assert h.plan_action.iloc[0] in (dc.PLAN_CREATED, dc.PLAN_UPDATED, dc.PLAN_SAME, dc.PLAN_PROTECTED)
+
+
+def test_settings_data_import_tab_renders(app):
+    """Phase 8-1: Settings has the Data Import tab with the template download (file upload is covered in the browser check)."""
+    at = run("pages/08_settings.py")
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("Data Import" in t.label for t in at.tabs)
+    body = " ".join(m.body for m in at.markdown)
+    assert "신규 / 같음 / 변경 / 오류" in body
