@@ -321,3 +321,26 @@ def test_ai_analyst_budget_tab_without_budget(app):
     at = run("pages/07_ai_investment_analyst.py")
     assert not at.exception, [e.value for e in at.exception]
     assert any("연간 예산이 설정되지 않았습니다" in i.body for i in at.info)
+
+
+def test_ai_analyst_approval_inbox_links_plan(app):
+    """Phase 7-5d: approve a saved proposal from the inbox → plan linked after confirming differences; history kept."""
+    import config
+    from services import investment_policy as ip
+    from services.ai import analyst_service as asvc
+    from services.ai import decisions as dc
+    ip.save(dict(name="t", weights=config.POLICY_DEFAULTS["weights"], efficiency_gain=0.1, economics_full_ratio=1.0,
+                 effective_from="2027-01-01"), app)
+    asvc.run(path=app, current_year=2026, save=True)
+    at = run("pages/07_ai_investment_analyst.py")
+    assert not at.exception, [e.value for e in at.exception]
+    at.selectbox(key="dc_new").set_value("승인").run()
+    at.text_input(key="dc_who").set_value("kim").run()
+    confirm = [c for c in at.checkbox if c.key == "dc_confirm"]
+    if confirm:
+        confirm[0].check().run()
+    at.button(key="dc_save").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    h = dc.history(path=app)
+    assert len(h) == 1 and h.to_status.iloc[0] == "승인"
+    assert h.plan_action.iloc[0] in (dc.PLAN_CREATED, dc.PLAN_UPDATED, dc.PLAN_SAME, dc.PLAN_PROTECTED)

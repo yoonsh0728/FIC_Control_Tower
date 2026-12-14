@@ -499,6 +499,21 @@ CREATE TABLE IF NOT EXISTS ai_recommendations (              -- AI 제안 + 사�
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS investment_decisions (           -- Phase 7-5d 제안 결정 이력 (append-only, 수정·삭제 없음)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recommendation_id INTEGER NOT NULL REFERENCES ai_recommendations(id) ON DELETE RESTRICT,
+    equipment_id INTEGER REFERENCES equipment_systems(id) ON DELETE SET NULL,
+    from_status TEXT NOT NULL,
+    to_status TEXT NOT NULL,
+    decided_by TEXT,
+    note TEXT,
+    budget_year INTEGER,                           -- 승인 시 교체계획 연도
+    plan_action TEXT NOT NULL,                     -- 연결 안 함 / 신규 생성 / 변경 / 변경 없음 / 보호(미변경)
+    plan_before_json TEXT,                         -- 연결 전 교체계획
+    plan_after_json TEXT,                          -- 연결 후 교체계획
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (                       -- 변경 이력 (append-only)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     table_name TEXT NOT NULL,
@@ -513,6 +528,7 @@ CREATE TABLE IF NOT EXISTS audit_log (                       -- 변경 이력 (a
 CREATE INDEX IF NOT EXISTS ix_events_equip ON asset_events(equipment_id);
 CREATE INDEX IF NOT EXISTS ix_readings_equip ON asset_readings(equipment_id);
 CREATE INDEX IF NOT EXISTS ix_reco_status ON ai_recommendations(status);
+CREATE INDEX IF NOT EXISTS ix_decision_reco ON investment_decisions(recommendation_id);
 CREATE INDEX IF NOT EXISTS ix_audit_table ON audit_log(table_name, row_id);
 
 -- ============================ Phase 7-4: equipment efficiency data (for high-efficiency replacement) ============================

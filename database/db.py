@@ -1498,6 +1498,32 @@ def set_recommendation_status(reco_id: int, status: str, decided_by: str | None 
              note, reco_id), path)
 
 
+# =========================================================== Phase 7-5d: decision history (append-only)
+def add_investment_decision(data: dict, path=None) -> int:
+    d = dict(data)
+    if not d.get("recommendation_id"):
+        raise ValidationError("결정 이력에는 제안(recommendation_id)이 필요합니다.")
+    for k in ("from_status", "to_status"):
+        if d.get(k) not in RECO_STATUSES:
+            raise ValidationError(f"{k} 가 올바르지 않습니다.")
+    keys = ["recommendation_id", "equipment_id", "from_status", "to_status", "decided_by", "note", "budget_year",
+            "plan_action", "plan_before_json", "plan_after_json"]
+    vals = [d.get(k) for k in keys]
+    return execute(f"INSERT INTO investment_decisions({','.join(keys)}) VALUES ({','.join('?' * len(keys))})", vals, path)
+
+
+def list_investment_decisions(recommendation_id=None, equipment_id=None, path=None) -> pd.DataFrame:
+    cond, prm = [], []
+    if recommendation_id is not None:
+        cond.append("recommendation_id=?")
+        prm.append(int(recommendation_id))
+    if equipment_id is not None:
+        cond.append("equipment_id=?")
+        prm.append(int(equipment_id))
+    return query_df("SELECT * FROM investment_decisions" + (" WHERE " + " AND ".join(cond) if cond else "")
+                    + " ORDER BY id DESC", prm, path)
+
+
 def list_ai_recommendations(status: str | None = None, path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM ai_recommendations" + (" WHERE status=?" if status else "") + " ORDER BY id DESC",
                     [status] if status else [], path)
