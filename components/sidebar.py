@@ -5,99 +5,130 @@ from pathlib import Path
 import streamlit as st
 
 import config
-from components.icons import icon
 from database import db, export_data, seed_data
 
 C = config
 CSS = f"""
 <style>
+/* ===== FIC Enterprise design system — tokens live in config.py (NAVY, ACCENT, RULE, LIGHT ...) ===== */
 /* ---------- base ---------- */
 .stApp {{ background: {C.LIGHT}; }}
-.stApp p, .stApp label, .stApp li, .stApp input, .stApp textarea {{ font-feature-settings: "tnum" 1; }}
+.stApp p, .stApp label, .stApp li, .stApp input, .stApp textarea, .stApp td, .stApp th {{ font-feature-settings: "tnum" 1; }}
 #MainMenu, footer, [data-testid="stDecoration"] {{ display: none; }}
 header[data-testid="stHeader"] {{ background: transparent; height: 0; }}
-.block-container {{ padding: 1.4rem 2rem 3rem 2rem; max-width: 1600px; }}
-h3, h4 {{ letter-spacing: -0.015em; color: {C.INK}; }}
+.block-container {{ padding: 0 2rem 3rem 2rem; max-width: 1480px; }}
+h3, h4 {{ letter-spacing: -0.015em; color: {C.NAVY}; }}
+a {{ color: {C.ACCENT}; }}
 
 /* ---------- sidebar ---------- */
-[data-testid="stSidebar"] {{ background: linear-gradient(180deg, #0E2547 0%, #0B1F3D 100%); border-right: none; }}
-@media (min-width: 900px) {{ [data-testid="stSidebar"] {{ min-width: 276px !important; max-width: 276px !important; }} }}
-[data-testid="stSidebar"] [data-testid="stExpander"] details {{ background: rgba(255,255,255,.04); border-color:#22406E; }}
-[data-testid="stSidebar"] [data-testid="stExpander"] summary p {{ color:#C8D3E6; }}
-[data-testid="stSidebar"] [data-testid="stExpander"] summary svg {{ color:#8FA3C3; }}
-[data-testid="stSidebar"] .stButton button {{ background:#163563; color:#fff; border-color:#2A4B7D; }}
-[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{ padding: 1.1rem 1rem 1rem 1rem; }}
-.brand {{ display:flex; align-items:center; gap:12px; padding: 4px 4px 20px 4px; }}
-.brand .mark {{ width:38px; height:38px; border-radius:8px; background:linear-gradient(135deg,#2F6BD0,#1E4FA3);
-  display:flex; align-items:flex-end; justify-content:center; gap:3px; padding:0 0 8px 0; }}
-.brand .mark i {{ display:block; width:4px; background:#fff; border-radius:1px; }}
-.brand .name {{ color:#fff; font-weight:700; font-size:16px; line-height:1.15; letter-spacing:-0.01em; }}
-.brand .bsub {{ color:#8FA3C3; font-size:10.5px; line-height:1.35; margin-top:2px; }}
-.nav-label {{ color:#6F87AC; font-size:10.5px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; margin: 10px 0 6px 6px; }}
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{ border-radius:6px; padding: 8px 12px; margin-bottom:2px; }}
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] p {{ font-size:13.5px; color:#C8D3E6; font-weight:500; }}
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] span {{ color:#8FA3C3; }}
+[data-testid="stSidebar"] {{ background: {C.NAVY}; border-right: none; }}
+@media (min-width: 900px) {{ [data-testid="stSidebar"] {{ min-width: 256px !important; max-width: 256px !important; }} }}
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{ padding: 1.1rem .75rem 1rem .75rem; }}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{ gap: 2px; }}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+.brand {{ display:flex; align-items:center; gap:10px; padding: 2px 8px 18px 8px; border-bottom:1px solid #22364F; margin-bottom:6px; }}
+.brand .mark {{ width:32px; height:32px; border-radius:4px; background:{C.ACCENT};
+  display:flex; align-items:flex-end; justify-content:center; gap:3px; padding:0 0 7px 0; box-sizing:border-box; }}
+.brand .mark i {{ display:block; width:3px; background:#fff; }}
+.brand .name {{ color:#fff; font-weight:700; font-size:15px; line-height:1.15; letter-spacing:-0.01em; }}
+.brand .bsub {{ color:#7186A3; font-size:10px; letter-spacing:.08em; margin-top:3px; text-transform:uppercase; }}
+.nav-label {{ color:#5F7594; font-size:10.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; margin: 16px 0 4px 12px; }}
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{ border-radius:4px; padding: 6px 12px; margin:1px 0; min-height:36px !important; }}
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] p {{ font-size:13px; color:#B4C0D3; font-weight:500; }}
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] p .ko, [data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] span {{ color:#7186A3; }}
 [data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover {{ background: rgba(255,255,255,.06); }}
-[data-testid="stSidebar"] a[aria-current="page"] {{ background:#1E4FA3 !important; box-shadow: inset 3px 0 0 #7FB0FF; }}
+[data-testid="stSidebar"] a[aria-current="page"] {{ background:{C.NAVY_2} !important; box-shadow: inset 2px 0 0 {C.ACCENT}; }}
 [data-testid="stSidebar"] a[aria-current="page"] p, [data-testid="stSidebar"] a[aria-current="page"] span {{ color:#fff !important; font-weight:600; }}
-.gv-box {{ background: rgba(255,255,255,.05); border:1px solid #22406E; border-radius:8px; padding:10px 12px 2px 12px; margin-top:6px; }}
-.gv-title {{ color:#fff; font-size:12.5px; font-weight:600; display:flex; gap:8px; align-items:center; margin-bottom:4px; }}
-[data-testid="stSidebar"] [data-baseweb="select"] > div {{ background:#13305A; border-color:#2A4B7D; }}
-.user-box {{ display:flex; align-items:center; gap:10px; border-top:1px solid #22406E; padding-top:14px; margin-top:14px; }}
-.user-box .av {{ width:34px; height:34px; border-radius:50%; background:#2F6BD0; color:#fff; font-weight:600; font-size:12px;
+[data-testid="stSidebar"] [class*="st-key-navsub"] a[data-testid="stPageLink-NavLink"] {{ padding-left:38px; min-height:30px !important; }}
+[data-testid="stSidebar"] [class*="st-key-navsub"] a[data-testid="stPageLink-NavLink"] p {{ font-size:12.5px; color:#93A3BA; }}
+[data-testid="stSidebar"] [class*="st-key-navfoot"] {{ border-top:1px solid #22364F; margin-top:18px; padding-top:10px; }}
+.user-box {{ display:flex; align-items:center; gap:10px; padding:14px 8px 0 8px; }}
+.user-box .av {{ width:30px; height:30px; border-radius:50%; background:#2A4466; color:#fff; font-weight:600; font-size:11.5px;
   display:flex; align-items:center; justify-content:center; }}
-.user-box .un {{ color:#fff; font-size:12.5px; font-weight:600; }} .user-box .ur {{ color:#8FA3C3; font-size:11px; }}
-.side-foot {{ color:#6F87AC; font-size:10.5px; line-height:1.55; margin-top:12px; }}
+.user-box .un {{ color:#fff; font-size:12.5px; font-weight:600; }} .user-box .ur {{ color:#7186A3; font-size:11px; }}
+.side-foot {{ color:#5F7594; font-size:10.5px; line-height:1.55; margin:12px 8px 0 8px; }}
+
+/* ---------- top bar (header) ---------- */
+.st-key-topbar {{ background:#fff; border-bottom:1px solid {C.RULE}; margin: 0 0 0 -2rem; width: calc(100% + 4rem) !important; max-width:none !important; padding: 10px 2rem; box-sizing:border-box; }}
+.stMainBlockContainer, [data-testid="stMainBlockContainer"] {{ padding-top: 0 !important; }}
+.st-key-topbar [data-testid="stHorizontalBlock"] {{ align-items:center; }}
+.st-key-topbar [data-testid="stSelectbox"] [data-baseweb="select"] > div, .st-key-topbar input {{ min-height:36px; font-size:13px; }}
+.st-key-topbar a[data-testid="stPageLink-NavLink"] {{ border:1px solid #D8DEE7; border-radius:4px; padding:4px 12px; min-height:36px; justify-content:center; background:#fff; }}
+.st-key-topbar a[data-testid="stPageLink-NavLink"] p {{ font-size:13px; font-weight:500; color:{C.NAVY}; }}
+.sys {{ display:flex; align-items:center; gap:8px; height:36px; padding:0 12px; border-radius:4px; background:#F1F4F8; font-size:12px; color:#3D4B5E; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+.sys i {{ width:8px; height:8px; border-radius:50%; background:#1E9E61; flex:0 0 8px; }}
+.sys.warn i {{ background:#E0A030; }}
 
 /* ---------- page header ---------- */
-.ph {{ display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin: 6px 0 16px 0; }}
-.ph h1 {{ font-size:28px; font-weight:700; color:{C.NAVY}; margin:0; padding:0; letter-spacing:-0.025em; line-height:1.2; }}
-.ph .sub {{ color:{C.MUTED}; font-size:14px; margin-top:4px; }}
-.ph .meta {{ display:flex; gap:10px; align-items:center; color:{C.MUTED}; font-size:12px; line-height:1.45;
-  background:#fff; border:1px solid {C.RULE}; border-radius:8px; padding:8px 14px; }}
+.ph {{ display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin: 22px 0 18px 0; }}
+.ph h1 {{ font-size:26px; font-weight:700; color:{C.NAVY}; margin:0; padding:0; letter-spacing:-0.02em; line-height:1.25; }}
+.ph .sub {{ color:{C.MUTED}; font-size:13.5px; margin-top:6px; }}
+.ph .meta {{ color:{C.MUTED}; font-size:12px; line-height:1.5; text-align:right; }}
 .ph .meta b {{ color:{C.INK}; font-weight:600; }}
-.crumb {{ color:#7C8AA0; font-size:11.5px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }}
+.crumb {{ color:{C.MUTED}; font-size:12px; font-weight:500; margin-bottom:6px; }}
+.crumb b {{ color:{C.NAVY}; font-weight:600; }}
 
 /* ---------- cards ---------- */
-[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) {{ }}
-div[data-testid="stVerticalBlockBorderWrapper"][data-test-border="true"],
-div.st-key-card, [class*="st-key-card"] {{ background:#fff; border:1px solid {C.RULE} !important; border-radius:10px !important;
-  box-shadow: 0 1px 2px rgba(16,24,40,.04); padding: 14px 16px 10px 16px; }}
-.card-h {{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }}
-.card-h .t {{ font-size:15px; font-weight:700; color:{C.NAVY}; letter-spacing:-0.01em; }}
-.card-h .s {{ font-size:11.5px; color:{C.MUTED}; }}
+div.st-key-card, [class*="st-key-card"] {{ background:#fff; border:1px solid {C.RULE} !important; border-radius:6px !important;
+  padding: 18px 20px 12px 20px; }}
+.card-h {{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:8px; }}
+.card-h .t {{ font-size:15px; font-weight:600; color:{C.NAVY}; letter-spacing:-0.01em; }}
+.card-h .s {{ font-size:12px; color:{C.MUTED}; }}
 
 /* ---------- KPI cards ---------- */
-.kcards {{ display:grid; gap:14px; margin-bottom:14px; }}
-.kc {{ background:#fff; border:1px solid {C.RULE}; border-radius:10px; padding:14px 14px; display:flex; gap:12px; align-items:center;
-  box-shadow: 0 1px 2px rgba(16,24,40,.04); min-width:0; }}
-.kc .ic {{ flex:0 0 42px; height:42px; border-radius:10px; display:flex; align-items:center; justify-content:center;
-  background:#EAF1FC; color:{C.ACCENT}; }}
-.kc .ic.dark {{ background:{C.NAVY}; color:#fff; }} .kc .ic.red {{ background:#FDECEC; color:{C.NEGATIVE}; }}
-.kc .ic.green {{ background:#E7F6EE; color:{C.POSITIVE}; }}
-.kc .body {{ min-width:0; }}
-.kc .l {{ color:#475467; font-size:12.5px; font-weight:500; line-height:1.3; }}
-.kc .v {{ color:{C.NAVY}; font-size:23px; font-weight:700; letter-spacing:-0.025em; line-height:1.25; white-space:nowrap; }}
-.kc .v small {{ font-size:12px; color:{C.MUTED}; font-weight:500; margin-left:3px; }}
-.kc .s {{ font-size:11.5px; color:#667085; line-height:1.35; margin-top:2px; }}
+.kcards {{ display:grid; gap:16px; margin-bottom:16px; }}
+.kc {{ background:#fff; border:1px solid {C.RULE}; border-radius:6px; padding:16px 18px; display:flex; gap:12px; align-items:flex-start;
+  min-width:0; flex-direction:row-reverse; justify-content:space-between; }}
+.kc .ic {{ flex:0 0 34px; height:34px; border-radius:4px; display:flex; align-items:center; justify-content:center;
+  background:#EBF2FE; color:{C.ACCENT}; }}
+.kc .ic svg {{ width:18px; height:18px; }}
+.kc .ic.dark {{ background:#E8ECF2; color:{C.NAVY}; }} .kc .ic.red {{ background:#FBE9E9; color:{C.NEGATIVE}; }}
+.kc .ic.green {{ background:#E5F5EC; color:{C.POSITIVE}; }}
+.kc .body {{ min-width:0; flex:1; }}
+.kc .l {{ color:{C.MUTED}; font-size:12px; font-weight:600; line-height:1.3; letter-spacing:.01em; }}
+.kc .v {{ color:{C.NAVY}; font-size:26px; font-weight:700; letter-spacing:-0.02em; line-height:1.25; white-space:nowrap; margin-top:8px; }}
+.kc .v small {{ font-size:13px; color:{C.MUTED}; font-weight:500; margin-left:4px; }}
+.kc .v .na {{ font-size:19px; color:#8A96A8; font-weight:600; letter-spacing:0; }}
+.kc .s {{ font-size:12px; color:{C.MUTED}; line-height:1.4; margin-top:6px; }}
 .kc .s.up {{ color:{C.NEGATIVE}; }} .kc .s.down {{ color:{C.POSITIVE}; }}
-.kc.bad .v {{ color:{C.NEGATIVE}; }}
+.kc.bad .v {{ color:{C.NEGATIVE}; }} .kc.good .v {{ color:{C.POSITIVE}; }}
+.kc .bar {{ display:flex; gap:2px; height:6px; margin-top:12px; background:#EDF0F4; }}
+.kc .bar i {{ display:block; height:6px; }}
+.kc .bar.na {{ background:repeating-linear-gradient(90deg,#E3E8EF 0 6px,#fff 6px 10px); }}
 @media (max-width: 1280px) {{ .kcards {{ grid-template-columns: repeat(3, minmax(0,1fr)) !important; }} }}
 @media (max-width: 760px) {{ .kcards {{ grid-template-columns: repeat(2, minmax(0,1fr)) !important; }}
-  .block-container {{ padding: 1rem .8rem 2rem .8rem; }} .ph h1 {{ font-size:22px; }} }}
+  .block-container {{ padding: 0 .8rem 2rem .8rem; }} .ph h1 {{ font-size:22px; }} }}
+
+/* ---------- bar list (horizontal ranked bars, HTML) ---------- */
+.bl {{ display:flex; flex-direction:column; gap:12px; margin-top:12px; font-size:13px; }}
+.bl .r {{ display:grid; grid-template-columns: minmax(90px,140px) 1fr 104px; align-items:center; gap:12px; }}
+.bl .r .k {{ color:{C.INK}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }}
+.bl .r .tr {{ background:#F1F4F8; height:16px; }} .bl .r .tr i {{ display:block; height:16px; min-width:3px; }}
+.bl .r .tr.na {{ background:repeating-linear-gradient(90deg,#E3E8EF 0 6px,#fff 6px 10px); }}
+.bl .r .v {{ text-align:right; font-weight:600; color:{C.NAVY}; white-space:nowrap; }} .bl .r .v.na {{ color:#8A96A8; font-weight:500; font-size:12px; }}
+.foot {{ display:flex; flex-wrap:wrap; gap:6px 24px; margin-top:16px; padding-top:12px; border-top:1px solid #EDF0F4; font-size:12px; color:{C.MUTED}; }}
+.foot b {{ color:{C.NAVY}; font-weight:600; }} .foot b.neg {{ color:{C.NEGATIVE}; }} .foot b.pos {{ color:{C.POSITIVE}; }}
+.tbl {{ width:100%; border-collapse:collapse; font-size:13px; min-width:560px; }}
+.tbl th {{ text-align:left; font-size:11.5px; font-weight:600; color:{C.MUTED}; background:#F8FAFC; padding:9px 12px; border-bottom:1px solid {C.RULE}; }}
+.tbl td {{ padding:10px 12px; border-bottom:1px solid #EDF0F4; vertical-align:middle; color:{C.INK}; }}
+.tbl tr:last-child td {{ border-bottom:none; }}
+.tbl .n {{ text-align:right; white-space:nowrap; }} .tbl .m {{ font-weight:600; }} .tbl .d {{ color:{C.MUTED}; font-size:11.5px; }}
+.mini {{ display:flex; gap:8px; margin:10px 0; }}
+.mini div {{ flex:1; border:1px solid {C.RULE}; border-radius:4px; padding:8px 10px; font-size:12px; color:{C.MUTED}; }}
+.mini b {{ display:block; font-size:19px; color:{C.NAVY}; margin-top:2px; }}
+.callout {{ background:#F8FAFC; border:1px solid #EDF0F4; border-radius:4px; padding:10px 12px; font-size:12.5px; color:#3D4B5E; line-height:1.55; }}
 
 /* ---------- mobile / touch (PC layout above 760px is unchanged) ---------- */
 @media (max-width: 760px) {{
-  /* collapsible menu: the sidebar opens from a clear "메뉴" button pinned top-left */
   [data-testid="stExpandSidebarButton"] {{ position:fixed !important; top:10px; left:10px; z-index:1000; width:auto !important;
-    height:44px !important; min-width:44px; padding:0 14px 0 10px !important; border-radius:10px !important;
-    background:{C.NAVY} !important; color:#fff !important; box-shadow:0 2px 8px rgba(14,37,71,.25); display:flex; align-items:center; gap:6px; }}
+    height:44px !important; min-width:44px; padding:0 14px 0 10px !important; border-radius:4px !important;
+    background:{C.NAVY} !important; color:#fff !important; display:flex; align-items:center; gap:6px; }}
   [data-testid="stExpandSidebarButton"] svg, [data-testid="stExpandSidebarButton"] span {{ display:none !important; }}
   [data-testid="stExpandSidebarButton"]::after {{ content:"☰  메뉴"; white-space:pre; font-size:15px; font-weight:600; color:#fff; }}
   [data-testid="stSidebarCollapseButton"] button {{ min-width:44px; min-height:44px; }}
-  [data-testid="stSidebar"] [data-testid="stPageLink"] a {{ min-height:46px; display:flex; align-items:center; }}
-  .block-container {{ padding: 64px .75rem 2.5rem .75rem !important; }}
-  /* touch-friendly controls: 44px targets, 16px text (stops iOS zoom on focus) */
+  [data-testid="stSidebar"] [data-testid="stPageLink"] a {{ min-height:46px !important; display:flex; align-items:center; }}
+  .block-container {{ padding: 0 .75rem 2.5rem .75rem !important; }}
+  .st-key-topbar {{ margin: 0 0 0 -.75rem; width: calc(100% + 1.5rem) !important; padding: 64px .75rem 10px .75rem; }}
   .stApp input, .stApp textarea, .stApp [data-baseweb="select"] div, .stApp [data-baseweb="input"] input {{ font-size:16px !important; }}
   .stApp [data-baseweb="input"], .stApp [data-baseweb="select"] > div, .stApp [data-baseweb="base-input"] {{ min-height:44px; }}
   .stApp .stButton button, .stApp .stDownloadButton button, .stApp [data-testid="stFormSubmitButton"] button {{ min-height:44px; padding:8px 16px; }}
@@ -115,73 +146,81 @@ div.st-key-card, [class*="st-key-card"] {{ background:#fff; border:1px solid {C.
   .stApp [data-testid="stCheckbox"] label, .stApp [data-testid="stRadio"] label {{ min-height:40px; align-items:center; }}
   .stApp [data-testid="stNumberInput"] button {{ min-width:40px; }}
   .stApp [data-testid="stExpander"] summary {{ min-height:44px; }}
-  /* readable charts and tables */
   .stApp [data-testid="stPlotlyChart"] {{ touch-action: pan-y; }}
   .stApp [data-testid="stDataFrame"] {{ font-size:13px; }}
   .stApp [data-testid="stMarkdownContainer"] table {{ display:block; overflow-x:auto; white-space:nowrap; font-size:13px; }}
+  .bl .r {{ grid-template-columns: 90px 1fr 84px; }}
 }}
 @media (max-width: 420px) {{
-  .kc .v {{ font-size:20px; }}
+  .kc .v {{ font-size:21px; }}
   .kc {{ padding:12px !important; gap:10px !important; }}
 }}
 
 /* ---------- section / misc ---------- */
-.sh {{ font-size:15px; font-weight:700; color:{C.NAVY}; padding:0; margin: 22px 0 10px 0; display:flex; justify-content:space-between; align-items:baseline; }}
+.sh {{ font-size:15px; font-weight:600; color:{C.NAVY}; padding:0 0 8px 0; margin: 26px 0 12px 0; display:flex; justify-content:space-between;
+  align-items:baseline; gap:12px; border-bottom:1px solid {C.RULE}; }}
 .sh span {{ color:{C.MUTED}; font-weight:400; font-size:12px; }}
-.tag {{ display:inline-block; border:1px solid #CFD6E1; color:{C.MUTED}; font-size:10.5px; font-weight:600; letter-spacing:.05em;
-  padding:1px 7px; border-radius:4px; vertical-align:middle; margin-left:6px; background:#fff; }}
-.tag.demo {{ border-color:#E7D49B; color:#8A6A12; background:#FDF8EA; }}
-.pill {{ display:inline-block; font-size:11px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap; }}
-.pill.ok {{ background:#E7F6EE; color:#067647; }} .pill.risk {{ background:#FEF3E2; color:#B54708; }}
-.pill.late {{ background:#FDECEC; color:#B42318; }} .pill.hold {{ background:#EEF2F7; color:#475467; }}
-.pill.plan {{ background:#EAF1FC; color:#1E4FA3; }} .pill.done {{ background:#F2F4F7; color:#344054; }}
-.note {{ color:{C.MUTED}; font-size:12px; border-left:3px solid #C9D6EA; padding:2px 0 2px 10px; margin:6px 0; }}
-.formula {{ background:#F7F9FC; border:1px solid {C.RULE}; border-radius:8px; padding:10px 14px; font-size:12.5px;
+.tag {{ display:inline-block; border:1px solid #D8DEE7; color:{C.MUTED}; font-size:10.5px; font-weight:600; letter-spacing:.05em;
+  padding:1px 7px; border-radius:3px; vertical-align:middle; margin-left:6px; background:#fff; }}
+.tag.demo {{ border-color:#F1DDAE; color:#7A5A12; background:#FFF8E8; }}
+.pill {{ display:inline-block; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:3px; white-space:nowrap; }}
+.pill.ok {{ background:#E5F5EC; color:#167A4A; }} .pill.risk {{ background:#FDF3DC; color:#8A5D06; }}
+.pill.late {{ background:#FBE9E9; color:#B33030; }} .pill.hold {{ background:#EEF1F5; color:#3D4B5E; }}
+.pill.plan {{ background:#E6EFFE; color:#1F5FD6; }} .pill.done {{ background:#E8ECF2; color:{C.NAVY}; }}
+.note {{ color:{C.MUTED}; font-size:12px; background:#F8FAFC; border:1px solid #EDF0F4; border-radius:4px; padding:7px 12px; margin:8px 0; line-height:1.5; }}
+.note.demo {{ color:#7A5A12; background:#FFF8E8; border-color:#F1DDAE; font-size:12.5px; }}
+.formula {{ background:#F8FAFC; border:1px solid {C.RULE}; border-radius:4px; padding:10px 14px; font-size:12.5px;
   font-family:'JetBrains Mono', Consolas, monospace; color:{C.INK}; line-height:1.75; }}
-.field-l {{ color:{C.MUTED}; font-size:11.5px; font-weight:500; margin-bottom:2px; }}
+.field-l {{ color:{C.MUTED}; font-size:11.5px; font-weight:600; margin-bottom:2px; }}
 .field-v {{ color:{C.INK}; font-size:13.5px; margin-bottom:12px; white-space:pre-wrap; }}
-.list-row {{ display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid #EEF1F5; font-size:12.5px; }}
+.list-row {{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid #EDF0F4; font-size:13px; }}
 .list-row:last-child {{ border-bottom:none; }}
 .list-row .m {{ color:{C.INK}; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }}
 .list-row .d {{ color:{C.MUTED}; font-size:11.5px; }}
-.list-row .r {{ white-space:nowrap; font-weight:600; color:{C.INK}; }}
+.list-row .r {{ white-space:nowrap; font-weight:600; color:{C.NAVY}; text-align:right; }}
 .list-row .r.neg {{ color:{C.NEGATIVE}; }}
-.insight {{ display:flex; gap:12px; padding:9px 0; border-bottom:1px solid #EEF1F5; }}
+.insight {{ display:flex; gap:12px; padding:10px 0; border-bottom:1px solid #EDF0F4; }}
 .insight:last-child {{ border-bottom:none; }}
-.insight .ii {{ flex:0 0 30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center; }}
+.insight .ii {{ flex:0 0 30px; height:30px; border-radius:4px; display:flex; align-items:center; justify-content:center; }}
 .insight .it {{ font-size:13px; font-weight:600; color:{C.INK}; }} .insight .id {{ font-size:12px; color:{C.MUTED}; line-height:1.45; }}
-.empty {{ color:#98A2B3; font-size:12.5px; padding:14px 0; text-align:center; }}
+.empty {{ color:#8A96A8; font-size:12.5px; padding:18px 0; text-align:center; }}
+.state {{ display:flex; flex-direction:column; align-items:center; text-align:center; gap:8px; padding:40px 24px;
+  background:#fff; border:1px dashed #C9D2DE; border-radius:6px; }}
+.state .st-t {{ font-size:15px; font-weight:600; color:{C.NAVY}; }} .state .st-d {{ font-size:13px; color:{C.MUTED}; max-width:560px; line-height:1.6; }}
+.state.err {{ border:1px solid #F0C4C4; border-style:solid; }} .state.err .st-t {{ color:{C.NEGATIVE}; }}
 
 /* ---------- widgets ---------- */
 .stTabs [data-baseweb="tab-list"] {{ gap: 24px; border-bottom:1px solid {C.RULE}; }}
-.stTabs [data-baseweb="tab"] {{ padding: 10px 0; }} .stTabs [data-baseweb="tab"] p {{ font-size:13.5px; font-weight:600; }}
-.stButton button, .stFormSubmitButton button, .stDownloadButton button {{ border-radius:6px; font-weight:600; font-size:13px; }}
-[data-testid="stForm"] {{ background:#fff; border:1px solid {C.RULE}; border-radius:10px; padding: 18px 20px; }}
-[data-testid="stExpander"] details {{ background:#fff; border-radius:8px; }}
-[data-testid="stExpander"] summary p {{ font-size:13px; font-weight:600; }}
-[data-testid="stAlert"] {{ border-radius:8px; }}
-label p {{ font-size:12.5px !important; color:#344054; font-weight:500; }}
-[data-testid="stDataFrame"] {{ border:1px solid {C.RULE}; border-radius:8px; overflow:hidden; background:#fff; }}
+.stTabs [data-baseweb="tab"] {{ padding: 10px 0; }} .stTabs [data-baseweb="tab"] p {{ font-size:13.5px; font-weight:500; color:{C.MUTED}; }}
+.stTabs [aria-selected="true"] p {{ color:{C.NAVY} !important; font-weight:600 !important; }}
+.stTabs [data-baseweb="tab-highlight"] {{ background:{C.ACCENT}; height:2px; }}
+.stButton button, .stFormSubmitButton button, .stDownloadButton button {{ border-radius:4px; font-weight:600; font-size:13px; min-height:36px; }}
+[data-testid="stForm"] {{ background:#fff; border:1px solid {C.RULE}; border-radius:6px; padding: 18px 20px; }}
+[data-testid="stExpander"] details {{ background:#fff; border-radius:6px; border-color:{C.RULE}; }}
+[data-testid="stExpander"] summary p {{ font-size:13px; font-weight:600; color:{C.NAVY}; }}
+[data-testid="stAlert"] {{ border-radius:4px; }}
+label p {{ font-size:12.5px !important; color:#3D4B5E; font-weight:500; }}
+[data-testid="stDataFrame"] {{ border:1px solid {C.RULE}; border-radius:6px; overflow:hidden; background:#fff; }}
 .stTextInput input {{ background:#fff; }}
-.ko {{ word-break:keep-all; font-size:.72em; font-weight:500; color:#667085; letter-spacing:0; white-space:nowrap; }}
-.ph h1 .ko {{ font-size:.62em; color:#5B6B82; margin-left:4px; }}
-.kc .l .ko {{ font-size:.92em; color:#8A96A8; }}
-.kc .l .tip {{ color:#98A2B3; font-size:11px; cursor:help; }}
-.stTabs [data-baseweb="tab"] p {{ font-size:13px; }}
-[data-testid="stSidebar"] [data-testid="stPageLink"] a, [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {{ height:auto !important; min-height:40px; }}
+.ko {{ word-break:keep-all; font-size:.72em; font-weight:500; color:{C.MUTED}; letter-spacing:0; white-space:nowrap; }}
+.ph h1 .ko {{ font-size:.68em; color:{C.MUTED}; margin-left:6px; }}
+.kc .l .ko {{ font-size:.95em; color:#8A96A8; font-weight:500; }}
+.kc .l .tip {{ color:#A9B6C8; font-size:11px; cursor:help; }}
 [data-testid="stSidebar"] [data-testid="stPageLink"] span, [data-testid="stSidebar"] [data-testid="stPageLink"] p {{ white-space:normal !important; overflow:visible !important; text-overflow:clip !important; line-height:1.3; word-break:keep-all; }}
 </style>
 """
 
-from components.terms import MENU, bi, bi_html, section_title
+from components.terms import MENU, NAV_FOOTER, NAV_SECTIONS, SECTION_OF, bi, bi_html, section_title
 
-ICONS = {"pages/01_dashboard.py": ":material/space_dashboard:", "pages/02_facility_portfolio.py": ":material/apartment:",
-         "pages/03_investment_planning.py": ":material/request_quote:", "pages/04_engineering_review.py": ":material/engineering:",
+ICONS = {"pages/01_dashboard.py": ":material/space_dashboard:", "pages/02_facility_portfolio.py": ":material/factory:",
+         "pages/03_investment_planning.py": ":material/work:", "pages/04_engineering_review.py": ":material/engineering:",
          "pages/05_project_management.py": ":material/assignment:", "pages/06_facility_lifecycle.py": ":material/autorenew:",
          "pages/07_ai_investment_analyst.py": ":material/insights:", "pages/08_settings.py": ":material/tune:",
-         "pages/09_validation.py": ":material/fact_check:"}
+         "pages/09_validation.py": ":material/verified_user:", "pages/10_economic_analysis.py": ":material/bar_chart:",
+         "pages/11_scenario_analysis.py": ":material/trending_up:", "pages/12_monte_carlo.py": ":material/scatter_plot:",
+         "pages/13_reporting.py": ":material/description:", "pages/14_data_management.py": ":material/database:"}
 NAV = [(path, bi(en, ko), ICONS[path]) for path, en, ko in MENU]
-
+TITLE_OF = {path: (en, ko) for path, en, ko in MENU}
 
 def mask_db_url(url: str) -> str:
     """Hide the password in a database address before showing it."""
@@ -245,6 +284,7 @@ def setup_page(title: str):
             db.set_setting("demo_autoseeded", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         st.session_state["_browser_seeded"] = True
     render_sidebar()
+    render_topbar()
 
 
 def global_filter() -> dict:
@@ -277,50 +317,89 @@ MOBILE_JS = """
 
 
 def render_sidebar():
-    st.markdown(CSS, unsafe_allow_html=True)
     with st.sidebar:
-        st.markdown('<div class="brand"><div class="mark"><i style="height:9px"></i><i style="height:14px"></i>'
-                    '<i style="height:19px"></i></div><div><div class="name">FIC Control Tower</div>'
-                    '<div class="bsub">Facility Investment &amp;<br>Construction Control Tower</div></div></div>',
+        st.markdown(CSS, unsafe_allow_html=True)       # global styles; placed in the sidebar so the main area starts with the header
+        st.markdown('<div class="brand"><div class="mark"><i style="height:8px"></i><i style="height:14px"></i>'
+                    '<i style="height:11px"></i></div><div><div class="name">FIC Control Tower</div>'
+                    '<div class="bsub">Facility Investment</div></div></div>', unsafe_allow_html=True)
+        n = 0
+        for sec, items in NAV_SECTIONS:
+            st.markdown(f'<div class="nav-label">{sec}</div>', unsafe_allow_html=True)
+            for path, en, ko, level in items:
+                if level:
+                    n += 1
+                    with st.container(key=f"navsub_{n}"):
+                        st.page_link(path, label=bi(en, ko))
+                else:
+                    st.page_link(path, label=bi(en, ko), icon=ICONS[path])
+        with st.container(key="navfoot"):
+            for path, en, ko, _ in NAV_FOOTER:
+                st.page_link(path, label=bi(en, ko), icon=ICONS[path])
+        st.markdown('<div class="user-box"><div class="av">DU</div><div><div class="un">DEMO USER</div>'
+                    '<div class="ur">Facility Investment · Owner</div></div></div>'
+                    f'<div class="side-foot">v0.9 · {"PostgreSQL" if db.backend() == "postgresql" else "SQLite"} · 단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
                     unsafe_allow_html=True)
-        st.markdown('<div class="nav-label">Menu · 메뉴</div>', unsafe_allow_html=True)
-        for path, label, ic in NAV:
-            st.page_link(path, label=label, icon=ic)
+        import streamlit.components.v1 as components
+        components.html(MOBILE_JS, height=0)
 
-        sites = db.list_sites()
-        countries = ["All"] + sorted(sites.country.unique().tolist()) if len(sites) else ["All"]
-        st.markdown('<div class="gv-box"><div class="gv-title">'
-                    f'{icon("search", 14, "#8FA3C3")} Global View</div></div>', unsafe_allow_html=True)
+
+def render_topbar():
+    """Header bar on every page: view scope (country / site), search, data management, system status."""
+    sites = db.list_sites()
+    countries = ["All"] + sorted(sites.country.unique().tolist()) if len(sites) else ["All"]
+    with st.container(key="topbar"):
+        c1, c2, c3, c4, c5 = st.columns([1.5, 1.7, 2.4, 1.15, 2.1], gap="small", vertical_alignment="center")
         if st.session_state.get("gv_country") not in countries:
             st.session_state["gv_country"] = "All"
-        ctry = st.selectbox("국가", countries, key="gv_country", label_visibility="collapsed",
+        ctry = c1.selectbox("국가", countries, key="gv_country", label_visibility="collapsed",
                             format_func=lambda c: "전체 국가 (Global)" if c == "All" else c)
         sub = sites if ctry == "All" else sites[sites.country == ctry]
         site_opts = [None] + sub.id.tolist()
         if st.session_state.get("gv_site") not in site_opts:
             st.session_state["gv_site"] = None
-        st.selectbox("사업장", site_opts, key="gv_site", label_visibility="collapsed",
+        c2.selectbox("사업장", site_opts, key="gv_site", label_visibility="collapsed",
                      format_func=lambda i: "전체 사업장" if i is None else sub.set_index("id").name[i])
+        q = c3.text_input("검색", placeholder="설비 · 투자사업 · 사업장 검색", label_visibility="collapsed", key="gh_q")
+        c4.page_link("pages/14_data_management.py", label="데이터 관리", icon=":material/database:")
+        backend = "PostgreSQL" if db.backend() == "postgresql" else "SQLite"
+        demo = db.has_demo_data()
+        c5.markdown(f'<div class="sys" role="status" title="데이터 기준 {data_as_of()} UTC"><i></i>시스템 정상 · {backend}'
+                    f'{" · DEMO 포함" if demo else ""}</div>', unsafe_allow_html=True)
+    if q:
+        _search_results(q)
 
-        with st.expander("Demo Data (샘플 데이터)", expanded=False):
-            if db.has_demo_data():
-                st.caption("[DEMO] 데이터는 가상값이며 사용자 입력과 분리 저장됩니다.")
-                if st.button("Delete Demo Data (샘플 삭제)", key="del_demo", use_container_width=True):
-                    db.delete_demo_data()
-                    st.rerun()
-            elif st.button("Load Demo Data (샘플 불러오기)", key="load_demo", use_container_width=True):
-                seed_data.seed()
-                st.rerun()
 
-        with st.expander("Backup (데이터 백업·복원)", expanded=False):
-            data_backup_panel()
+def _search_results(q: str):
+    from services import dashboard_data as dd
+    res = dd.search(q)
+    with st.container(key="card_search"):
+        card_header(f"Search results · “{q}”", f"{len(res)}건")
+        if res.empty:
+            st.markdown('<div class="empty">일치하는 사업장·프로젝트가 없습니다.</div>', unsafe_allow_html=True)
+        for r in res.itertuples():
+            c1, c2 = st.columns([5, 1], vertical_alignment="center")
+            c1.markdown(f'<div class="list-row"><div><div class="m">{r.name}</div><div class="d">{r.kind} · {r.detail}</div></div></div>',
+                        unsafe_allow_html=True)
+            if c2.button("열기", key=f"sr_{r.kind}_{r.id}"):
+                if r.kind == "Site":
+                    st.session_state["selected_site_id"] = int(r.id)
+                    st.switch_page("pages/02_facility_portfolio.py")
+                st.session_state["selected_project_id"] = int(r.id)
+                st.switch_page("pages/03_investment_planning.py")
 
-        st.markdown('<div class="user-box"><div class="av">DU</div><div><div class="un">DEMO USER</div>'
-                    '<div class="ur">Facility Investment · Owner</div></div></div>'
-                    f'<div class="side-foot">v0.8 · {"PostgreSQL" if db.backend() == "postgresql" else "SQLite"}<br>단위 {config.MONEY_LABEL}<br>{config.DISCLAIMER}</div>',
-                    unsafe_allow_html=True)
-        import streamlit.components.v1 as components
-        components.html(MOBILE_JS, height=0)
+
+def demo_panel():
+    """Load / delete the DEMO sample data (kept separate from user data)."""
+    if db.has_demo_data():
+        st.caption("[DEMO] 데이터는 가상값이며 사용자 입력과 분리 저장됩니다.")
+        if st.button("Delete Demo Data (샘플 삭제)", key="del_demo", use_container_width=True):
+            db.delete_demo_data()
+            st.rerun()
+    else:
+        st.caption("샘플 사업장·투자사업·설비를 [DEMO] 표시로 불러옵니다. 사용자 데이터는 건드리지 않습니다.")
+        if st.button("Load Demo Data (샘플 불러오기)", key="load_demo", use_container_width=True):
+            seed_data.seed()
+            st.rerun()
 
 
 def data_backup_panel():
@@ -373,13 +452,23 @@ def data_as_of() -> str:
 
 
 def page_header(title: str, subtitle: str = "", code: str = "", ko: str = ""):
+    """Page title block: breadcrumb (menu section / page), bilingual title, description, scope and data date."""
     gf = global_filter()
     scope = "Global" if gf["country"] == "All" else gf["country"]
+    path = next((p for p, (en, _) in TITLE_OF.items() if en == title), None)
+    sec = SECTION_OF.get(path, "")
+    crumb = f'{sec} <span aria-hidden="true">/</span> <b>{title}</b>' if sec else f"<b>{title}</b>"
     st.markdown(
-        f'<div class="ph"><div><div class="crumb">{code + " · " if code else ""}{scope} view</div><h1>{bi_html(title, ko) if ko else title}</h1>'
+        f'<div class="ph"><div><div class="crumb">{crumb}</div><h1>{bi_html(title, ko) if ko else title}</h1>'
         f'<div class="sub">{subtitle}</div></div>'
-        f'<div class="meta">{icon("calendar", 18, config.MUTED)}<div>Today <b>{date.today():%Y-%m-%d}</b><br>'
-        f'Data as of <b>{data_as_of()}</b> UTC</div></div></div>', unsafe_allow_html=True)
+        f'<div class="meta">조회 범위 <b>{scope}</b> · 오늘 <b>{date.today():%Y-%m-%d}</b><br>'
+        f'데이터 기준 <b>{data_as_of()}</b> UTC</div></div>', unsafe_allow_html=True)
+
+
+def empty_state(title: str, desc: str = "", kind: str = ""):
+    """Designed empty / pending / error state (kind: '' | 'err')."""
+    st.markdown(f'<div class="state {kind}"><div class="st-t">{title}</div><div class="st-d">{desc}</div></div>',
+                unsafe_allow_html=True)
 
 
 def section(title: str, note: str = ""):

@@ -4,18 +4,29 @@ Display-only. Nothing here changes data, calculations or the database.
 """
 import html
 
-# Menu: (page file, English, Korean)
-MENU = [
-    ("pages/01_dashboard.py", "Dashboard", "종합 현황"),
-    ("pages/02_facility_portfolio.py", "Facility Intelligence", "시설 현황"),
-    ("pages/03_investment_planning.py", "Investment Planning", "투자 계획"),
-    ("pages/04_engineering_review.py", "Engineering Review", "기술 검토"),
-    ("pages/05_project_management.py", "Project Management", "사업 관리"),
-    ("pages/06_facility_lifecycle.py", "Facility Lifecycle", "설비·운영 관리"),
-    ("pages/07_ai_investment_analyst.py", "AI Investment Analyst", "AI 투자분석"),
-    ("pages/08_settings.py", "Settings", "공통 설정"),
-    ("pages/09_validation.py", "Validation", "판단 검증"),
+# Sidebar navigation (display only): section label -> [(page file, English, Korean, level)], level 1 = sub-item.
+NAV_SECTIONS = [
+    ("Overview", [("pages/01_dashboard.py", "Dashboard", "대시보드", 0)]),
+    ("Assets & Projects", [
+        ("pages/02_facility_portfolio.py", "Facility Intelligence", "설비 인텔리전스", 0),
+        ("pages/06_facility_lifecycle.py", "Facility Lifecycle", "설비 수명·운영", 1),
+        ("pages/03_investment_planning.py", "Investment Management", "투자사업 관리", 0),
+        ("pages/04_engineering_review.py", "Engineering Review", "기술 검토", 1),
+        ("pages/05_project_management.py", "Project Management", "사업 관리", 1)]),
+    ("Analytics", [
+        ("pages/10_economic_analysis.py", "Economic Analysis", "경제성 분석", 0),
+        ("pages/11_scenario_analysis.py", "Scenario Analysis", "시나리오 분석", 0),
+        ("pages/12_monte_carlo.py", "Monte Carlo", "몬테카를로", 0),
+        ("pages/07_ai_investment_analyst.py", "AI Investment", "AI 투자분석", 0)]),
+    ("Assurance", [
+        ("pages/09_validation.py", "Validation", "검증 및 Backtest", 0),
+        ("pages/13_reporting.py", "Reporting", "보고서", 0)]),
 ]
+NAV_FOOTER = [("pages/14_data_management.py", "Data Management", "데이터 관리", 0),
+              ("pages/08_settings.py", "Settings", "설정", 0)]
+# Menu: (page file, English, Korean) in sidebar order
+MENU = [(p, en, ko) for _, items in NAV_SECTIONS for p, en, ko, _ in items] + [(p, en, ko) for p, en, ko, _ in NAV_FOOTER]
+SECTION_OF = {p: sec for sec, items in NAV_SECTIONS for p, *_ in items} | {p: "System" for p, *_ in NAV_FOOTER}
 
 
 def bi(en: str, ko: str) -> str:

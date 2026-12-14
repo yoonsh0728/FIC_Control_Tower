@@ -20,7 +20,7 @@ from components.data_issues import install_year_warning
 
 C = config
 setup_page("Facility Lifecycle")
-page_header("Facility Lifecycle", "준공 후 설비 상태·유지보수비·에너지를 쌓아 두고, 언제 교체할지 판단합니다", "MODULE 06", ko="설비·운영 관리")
+page_header("Facility Lifecycle", "준공 후 설비 상태·유지보수비·에너지를 쌓아 두고, 언제 교체할지 판단합니다", "MODULE 06", ko="설비 수명·운영")
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):

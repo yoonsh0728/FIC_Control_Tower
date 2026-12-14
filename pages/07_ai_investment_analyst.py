@@ -19,8 +19,8 @@ from services.ai import budget as bg
 from services.ai import budget_service as bsvc
 from services.ai import decisions as dcs
 
-setup_page("AI Investment Analyst")
-page_header("AI Investment Analyst", "설비별 교체 대안을 만들고 공통 기준으로 경제성을 계산해, 투자 정책 가중치로 우선순위를 제안합니다",
+setup_page("AI Investment")
+page_header("AI Investment", "설비별 교체 대안을 만들고 공통 기준으로 경제성을 계산해, 투자 정책 가중치로 우선순위를 제안합니다",
             "MODULE 07", ko="AI 투자분석")
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):
@@ -42,7 +42,7 @@ if gf["site_id"]:
 st.markdown('<div class="note"><b>계산 결과</b>와 <b>AI 설명</b>을 구분합니다. 이 화면의 모든 수치는 규칙과 LCC 엔진이 계산한 값입니다 '
             '(대안 생성 → 공통 경제성 기준 LCC → 정책 가중치 점수). AI 문장 설명(LLM)은 아직 연결하지 않았습니다 <span class="tag">미완성</span>. '
             '제안을 저장해도 데이터·계획은 바뀌지 않으며, 사람이 승인해야 합니다.</div>', unsafe_allow_html=True)
-st.caption("적용 기준: " + eb.label(res["basis"]) + " · " + ip.label(res["policy"]) + " · 변경은 Settings (공통 설정)")
+st.caption("적용 기준: " + eb.label(res["basis"]) + " · " + ip.label(res["policy"]) + " · 변경은 Settings (설정)")
 
 if not rows:
     st.info("선택한 범위에 설비가 없습니다.")
@@ -56,7 +56,7 @@ pos = [r for r in ranked if r["npv"] is not None and r["npv"] > 0]
 b = res["policy"]["annual_budget"]
 if res["policy"].get("economics_full_ratio") is None:
     st.warning("경제성 만점 기준값(NPV÷투자비)이 투자 정책에 설정되지 않아 경제성 점수와 우선순위를 산정하지 않았습니다. "
-               "Settings (공통 설정) › Investment Policy 에서 설정하세요. 대안별 NPV·IRR 계산 결과는 아래 목록과 근거 상세에서 볼 수 있습니다.")
+               "Settings (설정) › Investment Policy 에서 설정하세요. 대안별 NPV·IRR 계산 결과는 아래 목록과 근거 상세에서 볼 수 있습니다.")
 kpi_row([
     {"label": "Ranked (평가 가능)", "value": len(ranked), "sub": f"전체 {len(rows)}개 중 우선순위 평가 대상"},
     {"label": "Need CAPEX (투자비 입력 필요)", "value": len(need_capex), "unit": "개", "tone": "bad" if need_capex else None,
@@ -179,7 +179,7 @@ with tab_budget:
     items = bsvc.items_from(res["rows"])
     names_all = {r["id"]: r["name"] for r in res["rows"]}
     if b is None:
-        st.info("연간 예산이 설정되지 않았습니다. Settings (공통 설정) › Investment Policy 에서 예산을 정하면 비교할 수 있습니다.")
+        st.info("연간 예산이 설정되지 않았습니다. Settings (설정) › Investment Policy 에서 예산을 정하면 비교할 수 있습니다.")
     elif not items:
         st.info("우선순위 평가 가능 설비가 없어 배분할 대상이 없습니다 (경제성 만점 기준값 설정 등 '평가 전 설비'의 필요 입력 확인).")
     else:

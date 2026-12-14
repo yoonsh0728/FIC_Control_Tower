@@ -12,7 +12,7 @@ from services.capex_calculator import calculate_capex
 from services.portfolio_metrics import project_controls
 
 setup_page("Facility Intelligence")
-page_header("Facility Intelligence", "사업장(현장)을 등록하고 기본 정보를 관리합니다 — 모든 분석의 출발점", "MODULE 02", ko="시설 현황")
+page_header("Facility Intelligence", "사업장(현장)을 등록하고 기본 정보를 관리합니다 — 모든 분석의 출발점", "MODULE 02", ko="설비 인텔리전스")
 
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()
@@ -96,7 +96,7 @@ with tab_list:
                 "approved_budget": "승인예산", "forecast_final_cost": "예상준공", "budget_variance": "예산편차",
                 "actual_progress": "실적공정(%)"}), hide_index=True, use_container_width=True, column_config=numfmt())
             pid = st.selectbox("프로젝트 열기", projs.id, format_func=lambda i: projs.set_index("id").name[i])
-            if st.button("Investment Planning에서 열기"):
+            if st.button("Investment Management에서 열기"):
                 st.session_state["selected_project_id"] = int(pid)
                 st.switch_page("pages/03_investment_planning.py")
         en = db.list_energy_costs()

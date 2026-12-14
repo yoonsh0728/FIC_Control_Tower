@@ -171,6 +171,7 @@ def test_backup_panel_and_auto_demo(tmp_path, monkeypatch):
     AppTest.from_file(dash, default_timeout=60).run()
     assert not db.has_demo_data()
     at = AppTest.from_file(dash, default_timeout=60).run()
+    at.switch_page("pages/14_data_management.py").run()      # backup moved from the sidebar to Data Management (2026-12 UI)
     at.button(key="bk_make").click().run()
     assert not at.exception
     assert not at.exception
@@ -179,18 +180,49 @@ def test_backup_panel_and_auto_demo(tmp_path, monkeypatch):
 
 
 def test_menu_labels_final_names(app):
-    """Sidebar menu: final names and order (Facility Intelligence replaces Facility Portfolio)."""
+    """Sidebar menu (2026-12 enterprise UI): the nine requested menus in order, sub-pages kept, Settings / Data at the bottom."""
     from components.sidebar import NAV
-    assert [label for _, label, _ in NAV] == ["Dashboard (종합 현황)", "Facility Intelligence (시설 현황)",
-                                             "Investment Planning (투자 계획)", "Engineering Review (기술 검토)",
-                                             "Project Management (사업 관리)", "Facility Lifecycle (설비·운영 관리)",
-                                             "AI Investment Analyst (AI 투자분석)", "Settings (공통 설정)",
-                                             "Validation (판단 검증)"]
+    assert [label for _, label, _ in NAV] == ["Dashboard (대시보드)", "Facility Intelligence (설비 인텔리전스)",
+                                             "Facility Lifecycle (설비 수명·운영)", "Investment Management (투자사업 관리)",
+                                             "Engineering Review (기술 검토)", "Project Management (사업 관리)",
+                                             "Economic Analysis (경제성 분석)", "Scenario Analysis (시나리오 분석)",
+                                             "Monte Carlo (몬테카를로)", "AI Investment (AI 투자분석)",
+                                             "Validation (검증 및 Backtest)", "Reporting (보고서)",
+                                             "Data Management (데이터 관리)", "Settings (설정)"]
     at = run("pages/02_facility_portfolio.py")
     labels = [e.proto.label for e in at.sidebar.get("page_link")]
-    assert labels[:9] == [label for _, label, _ in NAV]
+    assert labels == [label for _, label, _ in NAV]
     assert "Facility Portfolio" not in " ".join(m.value for m in at.markdown)
     assert any("Facility Intelligence" in m.value for m in at.markdown)      # page title
+
+
+@pytest.mark.parametrize("page", ["pages/10_economic_analysis.py", "pages/11_scenario_analysis.py", "pages/12_monte_carlo.py",
+                                  "pages/13_reporting.py", "pages/14_data_management.py", "pages/07_ai_investment_analyst.py",
+                                  "pages/08_settings.py", "pages/09_validation.py"])
+def test_new_and_renamed_pages_render(app, page):
+    run(page)
+
+
+def test_dashboard_executive_rows(app):
+    """Dashboard: 4 executive KPIs, portfolio + asset distribution, progress / AI / recent rows; no invented portfolio ROI."""
+    at = run()
+    html = " ".join(m.body for m in at.markdown)
+    for t in ["Total Assets", "Total Investment", "Expected Savings", "Investment ROI", "합산 방식 미확정",
+              "Investment Portfolio", "Asset Distribution", "Project Progress", "AI Investment", "Recent Changes"]:
+        assert t in html, t
+
+
+def test_monte_carlo_has_no_fake_results(app):
+    at = run("pages/12_monte_carlo.py")
+    html = " ".join(m.body for m in at.markdown)
+    assert "준비중" in html and not at.dataframe
+
+
+def test_header_search_lists_matches(app):
+    at = run("pages/09_validation.py")
+    at.text_input(key="gh_q").input("Ulsan").run()
+    assert not at.exception
+    assert any("Ulsan" in m.body for m in at.markdown)
 
 
 def test_economic_basis_tab_saves_version(app):

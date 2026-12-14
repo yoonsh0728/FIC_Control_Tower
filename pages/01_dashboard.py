@@ -1,3 +1,6 @@
+from datetime import date
+from html import escape
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -7,73 +10,188 @@ from components.charts import style
 from components.format import eok, krw, num, pct
 from components.icons import icon
 from components.kpi_cards import kpi_cards
-from components.sidebar import card_header, global_filter, page_header, setup_page
+from components.sidebar import card_header, global_filter, page_header, section, setup_page
+from services import asset_rules as ar
 from services import dashboard_data as dd
+from services.ai import analyst as an
+from services.ai import analyst_service as svc
 from services.portfolio_metrics import summarize
 
-setup_page("Executive Dashboard")
+setup_page("Dashboard")
 C = config
-
-# ---------------------------------------------------------------- top bar
-t1, t2 = st.columns([4, 1], vertical_alignment="bottom")
-q = t1.text_input("검색", placeholder="Search projects, facilities, or locations…", label_visibility="collapsed", key="dash_q")
-PERIODS = {"Last 12 Months": 12, "Last 6 Months": 6, "Last 3 Months": 3, "All Periods": None}
-period = t2.selectbox("기간", list(PERIODS), label_visibility="collapsed", key="dash_period")
-page_header("Dashboard", "전체 사업장의 투자비·사업 진행·설비 상태를 한눈에 봅니다", "Module 01", ko="종합 현황")
-
-if q:
-    res = dd.search(q)
-    with st.container(key="card_search"):
-        card_header(f"Search results · “{q}”", f"{len(res)}건")
-        if res.empty:
-            st.markdown('<div class="empty">일치하는 사업장·프로젝트가 없습니다.</div>', unsafe_allow_html=True)
-        for r in res.itertuples():
-            c1, c2 = st.columns([5, 1], vertical_alignment="center")
-            c1.markdown(f'<div class="list-row"><div><div class="m">{r.name}</div><div class="d">{r.kind} · {r.detail}</div></div></div>',
-                        unsafe_allow_html=True)
-            if c2.button("열기", key=f"sr_{r.kind}_{r.id}"):
-                if r.kind == "Site":
-                    st.session_state["selected_site_id"] = int(r.id)
-                    st.switch_page("pages/02_facility_portfolio.py")
-                st.session_state["selected_project_id"] = int(r.id)
-                st.switch_page("pages/03_investment_planning.py")
+page_header("Dashboard", "전체 사업장의 설비 자산, 투자사업 진행, 기대 절감 효과를 하나의 기준으로 요약합니다", ko="대시보드")
 
 gf = global_filter()
 D = dd.load(gf["country"], gf["site_id"])
 P, sites = D["projects"], D["sites"]
 if sites.empty:
-    st.info("조회 범위에 사업장이 없습니다. Facility Intelligence에서 사업장을 등록하거나 사이드바에서 Demo data를 로드하세요.")
+    st.markdown('<div class="state"><div class="st-t">조회 범위에 사업장이 없습니다</div><div class="st-d">'
+                'Facility Intelligence에서 사업장을 등록하거나, Data Management에서 샘플(DEMO) 데이터를 불러오세요.</div></div>',
+                unsafe_allow_html=True)
+    st.page_link("pages/14_data_management.py", label="Data Management (데이터 관리) 열기", icon=":material/database:")
     st.stop()
 if sites.is_demo.any():
-    st.markdown(f'<div class="note">DEMO 데이터 {int(sites.is_demo.sum())}개 사업장 포함 · 사용자 입력 '
-                f'{int((sites.is_demo == 0).sum())}개 · 샘플 수치는 모두 가상값입니다. 금액 표기: ₩ (KRW), DB 단위 {C.MONEY_LABEL}</div>',
+    st.markdown(f'<div class="note demo">DEMO 데이터 {int(sites.is_demo.sum())}개 사업장 포함 · 사용자 입력 '
+                f'{int((sites.is_demo == 0).sum())}개 · 샘플 수치는 모두 가상값입니다 · 금액 표기 ₩ (KRW), DB 단위 {C.MONEY_LABEL}</div>',
                 unsafe_allow_html=True)
 
-# ---------------------------------------------------------------- KPIs
+# ---------------------------------------------------------------- data for the executive rows (existing calculations only)
 k = summarize(P, D["risks"], D["energy"])
+res = svc.run(current_year=date.today().year)          # AI Investment engine (rule + LCC), same call as the AI Investment page
+A = [r for r in res["rows"] if r["site_name"] in set(sites.name)]
+LIFE = [(ar.OVERDUE, "#D64545"), (ar.NEAR, "#E0A030"), (ar.NORMAL, "#1E9E61"), (ar.UNKNOWN, "#A9B6C8")]
+life_n = {s_: sum(1 for r in A if r["life_state"] == s_) for s_, _ in LIFE}
+sav = [r["energy_saving_y1"] for r in A if r.get("energy_saving_y1") is not None]
+spent_pct = k["actual_expenditure"] / k["total_capex"] * 100 if k["total_capex"] else None
+
+
+def bar(parts):
+    return '<div class="bar">' + "".join(f'<i style="flex:{n};background:{c}"></i>' for n, c in parts if n) + "</div>"
+
+
+kpi_cards([
+    {"label": "Total Assets · 관리 설비", "value": f"{len(A)}", "unit": f"설비 · {len(sites)} 사업장", "icon": "projects", "icon_tone": "dark",
+     "sub": (bar([(life_n[s_], c) for s_, c in LIFE]) if A else "") +
+            ('<div style="margin-top:8px">' + " · ".join(f"{s_.replace('내용연수 ', '')} {n}" for s_, n in life_n.items() if n) + "</div>"
+             if A else "등록된 설비 없음 · Facility Lifecycle에서 등록")},
+    {"label": "Total Investment · 총 투자비", "value": krw(k["total_capex"]), "icon": "capex",
+     "sub": (f'<div class="bar"><i style="width:{min(spent_pct or 0, 100):.1f}%;background:{C.ACCENT}"></i></div>' if spent_pct is not None else "")
+            + f'<div style="margin-top:8px">{len(P)}개 투자사업 · 집행 {krw(k["actual_expenditure"])} ({pct(spent_pct)})</div>'},
+    {"label": "Expected Savings · 기대 절감", "value": krw(sum(sav)) if sav else "—", "unit": "/ 년" if sav else "", "icon": "leaf",
+     "icon_tone": "green", "tone": "good" if sav and sum(sav) > 0 else None,
+     "sub": (f'<div class="bar"><i style="width:{len(sav) / len(A) * 100:.0f}%;background:#1E9E61"></i></div>' if A else "")
+            + f'<div style="margin-top:8px">LCC 1차년도 에너지 절감 · {len(A)}개 중 {len(sav)}개 설비 반영</div>'},
+    {"label": "Investment ROI · 투자수익률", "value": '<span class="na">합산 방식 미확정</span>', "icon": "trend",
+     "sub": '<div class="bar na"></div><div style="margin-top:8px">설비별 ROI는 LCC 결과로 제공 · 포트폴리오 합산 기준 승인 전</div>'},
+])
+
+# ---------------------------------------------------------------- row 2: portfolio + asset distribution
+r1, r2 = st.columns([1.15, 1], gap="medium")
+with r1, st.container(key="card_portfolio_type"):
+    h1, h2 = st.columns([4, 1], vertical_alignment="center")
+    with h1:
+        card_header("Investment Portfolio · 투자 포트폴리오", f"투자 유형별 CAPEX · {C.MONEY_UNIT}")
+    h2.page_link("pages/03_investment_planning.py", label="전체 보기")
+    if P.empty:
+        st.markdown('<div class="empty">조회 범위에 투자사업이 없습니다.</div>', unsafe_allow_html=True)
+    else:
+        g = P.groupby("investment_type").capex_total.sum().sort_values(ascending=False)
+        mx = g.max() or 1
+        rows = ""
+        for i, (t, v) in enumerate(g.items()):
+            if v > 0:
+                rows += (f'<div class="r"><span class="k">{escape(t)}</span><div class="tr"><i style="width:{v / mx * 100:.1f}%;'
+                         f'background:{C.NAVY if i == 0 else C.ACCENT}"></i></div><span class="v">{num(v)}</span></div>')
+            else:
+                rows += f'<div class="r"><span class="k">{escape(t)}</span><div class="tr na"></div><span class="v na">CAPEX 미산정</span></div>'
+        var = k["budget_variance"]
+        st.markdown(f'<div class="bl">{rows}</div><div class="foot"><span>승인예산 <b>{krw(k["approved_budget"])}</b></span>'
+                    f'<span>예상 준공 <b>{krw(k["forecast_final_cost"])}</b></span>'
+                    f'<span>예산 대비 <b class="{"neg" if var > 0 else "pos"}">{"+" if var > 0 else ""}{krw(var)}</b></span></div>',
+                    unsafe_allow_html=True)
+
+with r2, st.container(key="card_asset_dist"):
+    h1, h2 = st.columns([4, 1], vertical_alignment="center")
+    with h1:
+        card_header("Asset Distribution · 설비 자산 분포", "수명 상태 기준")
+    h2.page_link("pages/06_facility_lifecycle.py", label="설비 대장")
+    if not A:
+        st.markdown('<div class="empty">조회 범위에 등록된 설비가 없습니다.</div>', unsafe_allow_html=True)
+    else:
+        d1, d2 = st.columns([1, 1.15], vertical_alignment="center")
+        lv = [(s_, life_n[s_], c) for s_, c in LIFE if life_n[s_]]
+        fig = go.Figure(go.Pie(labels=[x[0] for x in lv], values=[x[1] for x in lv], hole=0.7, sort=False, textinfo="none",
+                               marker=dict(colors=[x[2] for x in lv], line=dict(color="white", width=2)),
+                               hovertemplate="%{label}: %{value}개<extra></extra>"))
+        fig.add_annotation(text=f"<b>{len(A)}</b><br><span style='font-size:11px;color:#66758A'>관리 설비</span>",
+                           showarrow=False, font=dict(size=22, color=C.NAVY))
+        fig = style(fig, 210, "")
+        fig.update_layout(showlegend=False, margin=dict(l=0, r=0, t=4, b=4))
+        d1.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+        d2.markdown("".join(f'<div class="list-row"><div class="m"><span style="color:{c}">■</span> {s_}</div>'
+                            f'<div class="r">{n} <span class="d" style="display:inline-block;width:48px">{n / len(A) * 100:.1f}%</span></div></div>'
+                            for s_, n, c in lv), unsafe_allow_html=True)
+
+# ---------------------------------------------------------------- row 3: project progress + AI proposals + recent changes
+q1, q2 = st.columns([2, 1], gap="medium")
+with q1, st.container(key="card_progress_tbl"):
+    h1, h2 = st.columns([4, 1], vertical_alignment="center")
+    with h1:
+        card_header("Project Progress · 투자사업 진행 현황", "투자비 순")
+    h2.page_link("pages/05_project_management.py", label="전체 보기")
+    if P.empty:
+        st.markdown('<div class="empty">조회 범위에 투자사업이 없습니다.</div>', unsafe_allow_html=True)
+    else:
+        body = ""
+        for r in P.sort_values("capex_total", ascending=False).head(6).itertuples():
+            prog = (f'<div style="display:flex;align-items:center;gap:8px"><div style="width:72px;height:5px;background:#EDF0F4">'
+                    f'<i style="display:block;height:5px;width:{min(r.actual_progress, 100):.0f}%;background:{"#1E9E61" if r.actual_progress >= 100 else C.ACCENT}"></i></div>'
+                    f'{r.actual_progress:.0f}%</div>') if pd.notna(r.actual_progress) else f'<span class="d">{escape(str(r.review_status))}</span>'
+            bv = r.budget_variance_pct
+            bvs = "—" if pd.isna(bv) else f'<span style="color:{C.NEGATIVE if bv > 0 else C.POSITIVE}">{bv:+.1f}%</span>'
+            body += (f'<tr><td><div class="m">{escape(r.name)}</div><div class="d">{escape(r.site_name.replace("[DEMO] ", ""))}</div></td>'
+                     f'<td><span class="pill {dd.STATUS_PILL[r.status]}">{r.status}</span></td>'
+                     f'<td class="n">{num(r.capex_total) if r.capex_total > 0 else "<span class=d>미산정</span>"}</td><td>{prog}</td><td class="n">{bvs}</td></tr>')
+        st.markdown('<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>투자사업</th><th>상태</th>'
+                    f'<th class="n">투자비 ₩M</th><th>공정률</th><th class="n">예산 대비</th></tr></thead><tbody>{body}</tbody></table></div>',
+                    unsafe_allow_html=True)
+
+with q2:
+    with st.container(key="card_ai_prop"):
+        h1, h2 = st.columns([3, 1.3], vertical_alignment="center")
+        with h1:
+            card_header("AI Investment · AI 투자 제안")
+        h2.page_link("pages/07_ai_investment_analyst.py", label="열기")
+        n_ready = sum(1 for r in A if r["status"] == an.READY)
+        n_wait = sum(1 for r in A if r["status"] == an.WAITING)
+        n_cap = sum(1 for r in A if r["status"] == an.NEED_CAPEX)
+        st.markdown(f'<div class="mini"><div>평가 가능<b>{n_ready}</b></div><div>분석 대기<b style="color:{C.WARNING}">{n_wait}</b></div>'
+                    f'<div>투자비 필요<b style="color:{C.NEGATIVE}">{n_cap}</b></div></div>', unsafe_allow_html=True)
+        top = sorted([r for r in A if r["rank"] is not None], key=lambda r: r["rank"])[:3]
+        if top:
+            st.markdown("".join(f'<div class="list-row"><div style="min-width:0"><div class="m">{r["rank"]}. {escape(r["name"])}</div>'
+                                f'<div class="d">{escape(r.get("best") or "—")}</div></div><div class="r">NPV {num(r["npv"])}</div></div>'
+                                for r in top), unsafe_allow_html=True)
+        elif A:
+            why = ("경제성 만점 기준값이 설정되지 않았습니다. 기준 확정 전까지 설비는 <b>분석 대기</b>로 유지됩니다."
+                   if res["policy"].get("economics_full_ratio") is None else "평가 가능한 설비가 없습니다. 투자비·운영 이력을 보완하세요.")
+            st.markdown(f'<div class="callout">순위 산정 보류: {why}</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div class="empty">분석할 설비가 없습니다.</div>', unsafe_allow_html=True)
+    with st.container(key="card_recent"):
+        card_header("Recent Changes · 최근 변경 이력", "등록·수정")
+        ru = dd.recent_updates(5)
+        st.markdown("".join(f'<div class="list-row"><div style="min-width:0"><div class="m">{escape(str(r.item))}</div><div class="d">{r.kind} · {r.action}'
+                            f'{" · DEMO" if r.is_demo else ""}</div></div><div class="d">{str(r.ts)[5:10]}</div></div>' for r in ru.itertuples())
+                    or '<div class="empty">변경 이력 없음</div>', unsafe_allow_html=True)
+
+# ================================================================ operations detail (existing dashboard content, unchanged logic)
+section("Operations Detail · 운영 상세", "사업 원가·집행·리스크·의사결정")
 contracted = P.dropna(subset=["forecast_final_cost", "approved_budget"])
 var = k["budget_variance"]
 var_pct = var / contracted.approved_budget.sum() * 100 if len(contracted) and contracted.approved_budget.sum() else None
 exec_rate = k["actual_expenditure"] / k["approved_budget"] * 100 if k["approved_budget"] else None
 n_risk = len(D["risks"])
 kpi_cards([
-    {"label": "Total CAPEX", "value": krw(k["total_capex"]), "sub": f"{len(P)} projects · {eok(k['total_capex'])}", "icon": "capex", "icon_tone": "dark"},
-    {"label": "Approved Budget", "value": krw(k["approved_budget"]), "sub": f"승인 {int(P.approved_budget.notna().sum())}건 · 미승인 {int(P.approved_budget.isna().sum())}건",
-     "icon": "budget", "icon_tone": "green"},
-    {"label": "Actual Expenditure", "value": krw(k["actual_expenditure"]), "sub": f"집행률 {pct(exec_rate)} (승인예산 대비)", "icon": "spend"},
+    {"label": "Total CAPEX", "value": krw(k["total_capex"]), "sub": f"{len(P)} projects · {eok(k['total_capex'])}"},
+    {"label": "Approved Budget", "value": krw(k["approved_budget"]), "sub": f"승인 {int(P.approved_budget.notna().sum())}건 · 미승인 {int(P.approved_budget.isna().sum())}건"},
+    {"label": "Actual Expenditure", "value": krw(k["actual_expenditure"]), "sub": f"집행률 {pct(exec_rate)} (승인예산 대비)"},
     {"label": "Forecast Final Cost", "value": krw(k["forecast_final_cost"]),
      "sub": ("—" if var_pct is None else f"{'▲' if var > 0 else '▼'} {krw(abs(var))} ({pct(var_pct, signed=True)}) vs Budget"),
-     "sub_tone": "up" if var > 0 else "down", "icon": "forecast", "icon_tone": "red" if var > 0 else ""},
-    {"label": "Active Projects", "value": f"{k['active_projects']}", "unit": f"/ {len(P)}",
-     "sub": f"평균 실적 공정률 {pct(k['avg_progress'])}", "icon": "projects"},
+     "sub_tone": "up" if var > 0 else "down"},
+    {"label": "Active Projects", "value": f"{k['active_projects']}", "unit": f"/ {len(P)}", "sub": f"평균 실적 공정률 {pct(k['avg_progress'])}"},
     {"label": "Critical Risks", "value": f"{k['critical_risks']}", "unit": f"/ {n_risk}", "sub": "Risk Score ≥ 15 (가능성×영향도)",
-     "icon": "risk", "icon_tone": "red" if k["critical_risks"] else "", "tone": "bad" if k["critical_risks"] else None},
+     "tone": "bad" if k["critical_risks"] else None},
 ])
+PERIODS = {"Last 12 Months": 12, "Last 6 Months": 6, "Last 3 Months": 3, "All Periods": None}
 
 # ---------------------------------------------------------------- row A
 a1, a2, a3 = st.columns([1.45, 1.15, 1], gap="medium")
 with a1, st.container(key="card_trend"):
-    card_header("Monthly Investment Trend", f"월별 집행액 · 누적 ({period})")
+    h1, h2 = st.columns([3, 1.3], vertical_alignment="center")
+    period = h2.selectbox("기간", list(PERIODS), label_visibility="collapsed", key="dash_period")
+    with h1:
+        card_header("Monthly Investment Trend", f"월별 집행액 · 누적 ({period})")
     sp, pl = D["spend"], D["plans"]
     if sp.empty and pl.empty:
         st.markdown('<div class="empty">월별 집행 데이터가 없습니다.</div>', unsafe_allow_html=True)
@@ -93,7 +211,7 @@ with a1, st.container(key="card_trend"):
         fig.add_bar(x=m.month, y=m.amount, name="Actual (월 집행)", marker_color=C.NAVY,
                     hovertemplate="%{x}<br>₩%{y:,.0f}M<extra></extra>")
         fig.add_scatter(x=m.month, y=m.cum, name="Cumulative Actual", yaxis="y2", mode="lines+markers",
-                        line=dict(color="#5B8DEF", width=2.2), marker=dict(size=6),
+                        line=dict(color=C.ACCENT, width=2.2), marker=dict(size=6),
                         hovertemplate="%{x}<br>누적 ₩%{y:,.0f}M<extra></extra>")
         if len(pl):
             fig.add_scatter(x=m.month, y=m.cum_plan, name="Cumulative Plan", yaxis="y2", mode="lines",
@@ -113,7 +231,7 @@ with a2, st.container(key="card_portfolio"):
            .fillna({"capex": 0}).groupby("region").agg(capex=("capex", "sum"), sites=("id", "count")).reset_index()
            .sort_values("capex", ascending=False))
     total = reg.capex.sum()
-    colors = ["#0E2547", "#1E4FA3", "#5B8DEF", "#A9C3EE", "#D4E0F5"]
+    colors = ["#14243A", "#3478F6", "#8FB3F9", "#A9B6C8", "#D4E0F5"]
     fig = go.Figure(go.Pie(labels=reg.region, values=reg.capex if total else reg.sites, hole=0.68, sort=False,
                            marker=dict(colors=colors[:len(reg)], line=dict(color="white", width=2)), textinfo="none",
                            hovertemplate="%{label}<br>₩%{value:,.0f}M (%{percent})<extra></extra>"))
@@ -200,7 +318,7 @@ with b3, st.container(key="card_insight"):
                 unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- row C
-c1, c2, c3, c4 = st.columns(4, gap="medium")
+c1, c2, c3 = st.columns(3, gap="medium")
 with c1, st.container(key="card_over"):
     card_header("Budget Overrun", "예상준공 > 승인예산")
     if over.empty:
@@ -241,13 +359,6 @@ with c3, st.container(key="card_pending"):
     rows += "".join(f'<div class="list-row"><div style="min-width:0"><div class="m">{r.name}</div><div class="d">{r.site_name} · {r.review_status}</div></div>'
                     f'<div class="r">{krw(r.capex_total) if r.capex_total > 0 else "CAPEX 미산정"}</div></div>' for r in pend.itertuples())
     st.markdown(rows or '<div class="empty">의사결정 대기 항목 없음</div>', unsafe_allow_html=True)
-
-with c4, st.container(key="card_recent"):
-    card_header("Recent Updates", "최근 등록·수정")
-    ru = dd.recent_updates(6)
-    st.markdown("".join(f'<div class="list-row"><div style="min-width:0"><div class="m">{r.item}</div><div class="d">{r.kind} · {r.action}'
-                        f'{" · DEMO" if r.is_demo else ""}</div></div><div class="d">{str(r.ts)[:10]}</div></div>' for r in ru.itertuples())
-                or '<div class="empty">변경 이력 없음</div>', unsafe_allow_html=True)
 
 from components import ai_panel
 ai_panel.render("dash_ai", title="AI Assistant · Executive Q&A")
