@@ -184,10 +184,11 @@ def test_menu_labels_final_names(app):
     assert [label for _, label, _ in NAV] == ["Dashboard (종합 현황)", "Facility Intelligence (시설 현황)",
                                              "Investment Planning (투자 계획)", "Engineering Review (기술 검토)",
                                              "Project Management (사업 관리)", "Facility Lifecycle (설비·운영 관리)",
-                                             "AI Investment Analyst (AI 투자분석)", "Settings (공통 설정)"]
+                                             "AI Investment Analyst (AI 투자분석)", "Settings (공통 설정)",
+                                             "Validation (판단 검증)"]
     at = run("pages/02_facility_portfolio.py")
     labels = [e.proto.label for e in at.sidebar.get("page_link")]
-    assert labels[:8] == [label for _, label, _ in NAV]
+    assert labels[:9] == [label for _, label, _ in NAV]
     assert "Facility Portfolio" not in " ".join(m.value for m in at.markdown)
     assert any("Facility Intelligence" in m.value for m in at.markdown)      # page title
 
@@ -353,3 +354,25 @@ def test_settings_data_import_tab_renders(app):
     assert any("Data Import" in t.label for t in at.tabs)
     body = " ".join(m.body for m in at.markdown)
     assert "신규 / 같음 / 변경 / 오류" in body
+
+
+def test_validation_page_real_only_empty_state(app):
+    """Phase 8-2: the Validation page counts real data only; with DEMO data only it says so and stops."""
+    at = run("pages/09_validation.py")
+    assert any("실제 설비 데이터(is_demo = 0)가 없습니다" in i.value for i in at.info)
+    assert not at.tabs
+
+
+def test_validation_page_with_demo_and_real_data(app):
+    s = db.list_sites(path=app).iloc[0]
+    t = db.list_lookup("equipment_types", app).iloc[0]
+    db.upsert_equipment(dict(site_id=int(s.id), type_id=int(t.id), name="실제 설비 UI", capacity_unit="RT",
+                             install_year=2030, design_life_years=20), path=app)
+    at = run("pages/09_validation.py")
+    assert [t.label for t in at.tabs] == ["Completeness (입력률)", "Measured Share (실측 비율)", "History (이력 기간)",
+                                          "Anomalies (이상값)", "Readiness (판단 가능 비율)"]
+    assert any("기준 미설정" in m.value for m in at.markdown)
+    assert any("급변 기준" in i.value for i in at.info)
+    at.toggle(key="val_demo").set_value(True).run()
+    assert not at.exception
+    assert any("DEMO 데이터가 포함" in w.value for w in at.warning)
