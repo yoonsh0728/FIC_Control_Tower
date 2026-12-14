@@ -5,8 +5,10 @@ budget comparison E04, approval inbox) into one JSON snapshot and writes it into
 (static/dashboard_template.html). The file opens by double-click, in Teams/SharePoint or any browser, with no
 Streamlit, Python or internet connection.
 
-Read-only: nothing is calculated here beyond what the existing services return, nothing is estimated, and nothing
-is written to the database (E03/E04 run with save=False).
+Nothing is calculated here beyond what the existing services return, nothing is estimated, and nothing is written to
+the database (E03/E04 run with save=False). The file also carries static/fic_engine.js, a JavaScript port of the
+same engines (checked against Python by tests/test_html_engine.py), so a user can register assets inside the HTML
+and see them calculated and ranked with the FIC results; those entries stay in the browser / saved file only.
 
     python -m services.html_dashboard                       # -> generated_reports/FIC_Dashboard_YYYYMMDD_HHMM.html
     python -m services.html_dashboard out.html --demo       # load DEMO data first if the DB is empty
@@ -37,6 +39,8 @@ from services.validation import quality_service as qsvc
 
 TEMPLATE = config.BASE_DIR / "static" / "dashboard_template.html"
 DATA_MARK = "/*__FIC_DATA__*/null"
+ENGINE = config.BASE_DIR / "static" / "fic_engine.js"     # in-browser data entry: same formulas as the Python engines
+ENGINE_MARK = "/*__FIC_ENGINE__*/"
 SCHEMA_VERSION = 2
 
 
@@ -222,6 +226,10 @@ def render(snapshot: dict) -> str:
     data = data.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     title = f"{snapshot['meta']['title']} · 결과 대시보드 ({snapshot['meta']['generated_at']})"
     html = html.replace("<title>FIC Control Tower</title>", f"<title>{_esc(title)}</title>", 1)
+    engine = ENGINE.read_text(encoding="utf-8")
+    if ENGINE_MARK not in html or "</script" in engine.lower() or "<!--" in engine:
+        raise RuntimeError("dashboard template has no engine mark, or the engine cannot be inlined")
+    html = html.replace(ENGINE_MARK, engine, 1)
     return html.replace(DATA_MARK, data, 1)
 
 

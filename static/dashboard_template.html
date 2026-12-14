@@ -39,6 +39,22 @@ html,body{margin:0;background:var(--page);color:var(--ink);font:13px/1.5 Pretend
 .chip.red{background:var(--neg-soft);border-color:#F0C4C4;color:var(--neg)}
 .btn{border:1px solid #D8DEE7;background:#fff;border-radius:4px;height:34px;padding:0 14px;font:inherit;font-weight:600;cursor:pointer;color:var(--navy)}
 .btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}.btn.pri:hover{background:#1F5FD6;color:#fff}
+.btn.sm{height:26px;padding:0 9px;font-size:12px}
+.btn.danger{border-color:#F0C4C4;color:var(--neg)}.btn.danger:hover{background:var(--neg-soft)}
+/* data entry */
+.fgrp{border-top:1px solid var(--rule);padding:12px 0 4px}.fgrp:first-child{border-top:0;padding-top:0}
+.fgt{font-size:12px;font-weight:700;color:var(--slate);margin-bottom:8px;letter-spacing:.02em}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 14px}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--muted);font-weight:600}
+.fld i{font-style:normal;font-weight:400;color:var(--faint)}
+.fld small{font-weight:400;color:var(--faint);font-size:11px}
+.fld input,.fld select{width:100%;height:34px;border:1px solid #D3DAE4;border-radius:4px;padding:0 10px;font:inherit;font-size:13px;color:var(--ink);background:#fff;font-variant-numeric:tabular-nums}
+.fld input:focus,.fld select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.factions,.acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.acts{margin:0 0 10px}
+.filebtn{display:inline-flex;align-items:center;position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .wrap{max-width:1600px;width:100%;padding:22px 28px 32px;box-sizing:border-box}
 /* layout */
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
@@ -97,7 +113,7 @@ section.pane.on{display:grid;gap:12px}
 .ptitle{display:none}
 @media (max-width:1180px){.grid{grid-template-columns:1fr}.side{position:static;max-height:none}}
 @media (max-width:900px){.shell{flex-direction:column}.nav{position:static;height:auto;flex:none;padding:12px}.tabs{flex-direction:row;overflow-x:auto}.tab{flex:none}.nl,.navfoot{display:none}.brand{border:0;padding-bottom:8px}}
-@media (max-width:760px){.row2{grid-template-columns:1fr}.chips{margin-left:0;justify-content:flex-start}.wrap,.hdr{padding-left:14px;padding-right:14px}}
+@media (max-width:760px){.row2,#setform{grid-template-columns:1fr!important}.chips{margin-left:0;justify-content:flex-start}.wrap,.hdr{padding-left:14px;padding-right:14px}}
 @media print{
   @page{size:A4 landscape;margin:10mm}
   html,body{background:#fff;font-size:11px}
@@ -120,7 +136,7 @@ section.pane.on{display:grid;gap:12px}
       <div><b>FIC Control Tower</b><small>FACILITY INVESTMENT</small></div></div>
     <div class="nl">RESULTS · 결과</div>
     <nav class="tabs" id="tabs"></nav>
-    <div class="navfoot">읽기 전용 스냅샷 · FIC 계산 결과 그대로<br>인쇄하면 모든 화면이 차례로 출력됩니다</div>
+    <div class="navfoot">FIC 계산 결과 + 이 브라우저에서 직접 입력한 설비<br>인쇄하면 모든 화면이 차례로 출력됩니다</div>
   </aside>
   <div class="content">
     <header class="hdr">
@@ -142,9 +158,13 @@ section.pane.on{display:grid;gap:12px}
 </div>
 <div class="tip" id="tip"></div>
 <script>
+/*__FIC_ENGINE__*/
+const LOCAL0 = null;
 const D = /*__FIC_DATA__*/null;
 (function () {
 "use strict";
+/* this page's own source, before anything is drawn: "HTML로 저장" writes it back with the entries filled in */
+const SRC = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const dflt = (v, d) => (v === null || v === undefined ? d : v);
@@ -161,8 +181,9 @@ const PAL = [HEX.c1, HEX.c2, HEX.c3, HEX.c4, HEX.c5];
 
 if (!D) { $("#main").innerHTML = '<div class="card empty">데이터가 없습니다. FIC에서 HTML 대시보드를 다시 내보내 주세요.</div>'; return; }
 const M = D.meta, U = M.money_unit, READY = M.status_labels.ready;
-const A = D.analysis.rows, P = D.portfolio, AS = D.assets, B = D.budget, AP = D.approvals;
-const byId = {}; A.forEach((r) => byId[r.id] = r);
+const P = D.portfolio, AP = D.approvals;
+let A = D.analysis.rows, AS = D.assets, B = D.budget;
+let byId = {}; A.forEach((r) => byId[r.id] = r);
 let selected = (A.find((r) => r.rank === 1) || A[0] || {}).id;
 
 /* ---------------------------------------------------------- tooltip */
@@ -282,6 +303,7 @@ const PANES = [
   {id: "budget", t: "예산 최적화 (E04)", f: budget},
   {id: "approval", t: "승인 현황", f: approvals},
   {id: "valid", t: "판단 검증", f: validation},
+  {id: "entry", t: "데이터 입력 · 계산", f: entry},
 ];
 let cur = ""; try { cur = (location.hash || "").slice(1); } catch (err) { cur = ""; } if (!PANES.some((p) => p.id === cur)) cur = "priority";
 
@@ -322,7 +344,7 @@ function overview() {
 function priority() {
   const ranked = A.filter((r) => r.rank != null), wait = A.filter((r) => r.rank == null);
   let h = "";
-  if (D.policy.economics_full_ratio == null) h += '<div class="banner warn"><b>경제성 만점 기준값이 미설정</b>이라 모든 설비가 분석 대기입니다. FIC Settings › Investment Policy 에서 설정한 뒤 다시 내보내세요.</div>';
+  if (D.policy.economics_full_ratio == null) h += '<div class="banner warn"><b>경제성 만점 기준값이 미설정</b>이라 모든 설비가 분석 대기입니다. FIC Settings › Investment Policy 에서 설정한 뒤 다시 내보내거나, ⑦ 데이터 입력 · 계산 › 계산 설정에서 임시 값으로 시험해 볼 수 있습니다.</div>';
   const best = ranked[0];
   h += '<div class="kpis">' +
     kpi("평가 가능 설비", `${D.analysis.ready_count} / ${D.analysis.total_count}`, "점수·순위 산정 대상") +
@@ -502,6 +524,283 @@ function validation() {
   return h;
 }
 
+/* ---------------------------------------------------------- in-browser data entry + calculation
+   Entered assets are calculated with static/fic_engine.js, a port of the FIC Python engines (LCC, E03, E04) that
+   tests/test_html_engine.py checks against Python. Nothing is sent anywhere: entries live in this browser
+   (localStorage) and in files the user saves (HTML with entries / JSON backup / CSV for FIC import). */
+const FE = window.FIC_ENGINE || null;
+const ORIG = JSON.parse(JSON.stringify({policy: D.policy, analysis: D.analysis, budget: D.budget, assets: D.assets}));
+const STORE_KEY = "fic_dashboard_local_v1";
+const LOCAL_DECL = "const LOCAL0" + " = ";
+let storeOk = true, calcError = "", editId = null, pendingDel = null, pendingImport = null, entryMsg = null;
+let LS = {saved_at: null, entries: [], settings: {r_full: null, annual_budget: null}};
+let draft = {};
+const FIELDS = [
+  {f: "site_name", l: "사업장", k: "text", req: 1},
+  {f: "name", l: "설비명", k: "text", req: 1, h: "사업장 안에서 겹치지 않는 이름"},
+  {f: "type_name", l: "설비 분류", k: "text", h: "예: 냉동기, 보일러, 공기압축기"},
+  {f: "capacity_unit", l: "용량 단위", k: "text", h: "RT, kW … (FIC 가져오기에 필요)"},
+  {f: "install_year", l: "설치연도", k: "int"},
+  {f: "design_life_years", l: "내용연수 (년)", k: "int"},
+  {f: "condition_score", l: "상태 점수 (1~5)", k: "int15", h: "1 양호 ~ 5 불량"},
+  {f: "annual_energy_cost", l: "연간 에너지비", k: "num", u: 1},
+  {f: "annual_om", l: "연간 유지관리비", k: "num", u: 1},
+  {f: "replacement_cost", l: "교체비", k: "num", u: 1, h: "동일 사양 교체 기준"},
+  {f: "capex_estimate", l: "투자비 추정", k: "num", u: 1, h: "교체비가 없을 때 사용"},
+  {f: "history_years", l: "운영 이력 (년)", k: "int", h: "고장 기록을 모은 기간"},
+  {f: "failure_count", l: "실측 고장 건수", k: "int", h: "그 기간의 실제 고장 횟수"},
+  {f: "failure_cost_total", l: "고장 비용 합계", k: "num", u: 1, h: "수리비 + 생산 손실, 실측만"},
+];
+const blank = (v) => v === null || v === undefined || String(v).trim() === "";
+
+function loadLocal() {
+  let s = null;
+  try { const t = localStorage.getItem(STORE_KEY); s = t ? JSON.parse(t) : null; } catch (err) { storeOk = false; }
+  let pick = s;
+  if (LOCAL0 && (!s || String(LOCAL0.saved_at || "") > String(s.saved_at || ""))) pick = LOCAL0;
+  if (pick && Array.isArray(pick.entries)) LS = {saved_at: pick.saved_at || null, entries: pick.entries,
+    settings: Object.assign({r_full: null, annual_budget: null}, pick.settings || {})};
+}
+function saveLocal() {
+  LS.saved_at = new Date().toISOString();
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(LS)); storeOk = true; } catch (err) { storeOk = false; }
+}
+
+/* same input rules as FIC's Excel import (services/data_import.py _parse) */
+function parseField(c, v) {
+  if (blank(v)) { if (c.req) throw new Error(`'${c.l}' 을(를) 입력하세요.`); return null; }
+  if (c.k === "text") return String(v).trim();
+  const s = String(v).replace(/,/g, "").trim();
+  const x = Number(s);
+  if (s === "" || !isFinite(x)) throw new Error(`'${c.l}' 은(는) 숫자여야 합니다: ${v}`);
+  if (x < 0) throw new Error(`'${c.l}' 은(는) 음수일 수 없습니다.`);
+  if (c.k === "num") return x;
+  if (!Number.isInteger(x)) throw new Error(`'${c.l}' 은(는) 정수여야 합니다: ${v}`);
+  if (c.k === "int15" && !(x >= 1 && x <= 5)) throw new Error(`'${c.l}' 은(는) 1~5 범위여야 합니다.`);
+  if (c.f === "install_year" && !(x >= 1950 && x <= M.current_year))
+    throw new Error(`'${c.l}' 은(는) 1950~${M.current_year}년 범위여야 합니다 (입력값 ${x}). 기준 연도보다 늦은 설치연도는 반영할 수 없습니다.`);
+  if (c.f === "design_life_years" && x <= 0) throw new Error(`'${c.l}' 은(는) 1년 이상이어야 합니다.`);
+  return x;
+}
+function parseEntry(src, id) {
+  const x = {id};
+  FIELDS.forEach((c) => { x[c.f] = parseField(c, src[c.f]); });
+  if (x.failure_cost_total !== null && !(x.failure_count > 0)) throw new Error("고장 비용 합계를 넣으려면 실측 고장 건수를 1 이상 입력하세요.");
+  const key = (a) => `${String(a.site_name || "").trim()}\u0000${String(a.name || "").trim()}`;
+  if (LS.entries.some((e) => e.id !== id && key(e) === key(x))) throw new Error(`같은 사업장에 '${x.name}' 설비가 이미 입력되어 있습니다.`);
+  if (ORIG.assets.some((a) => key(a) === key(x))) throw new Error(`'${x.site_name} · ${x.name}' 은(는) 이 파일의 FIC 설비 대장에 이미 있습니다 — 값을 바꾸려면 FIC에서 수정하세요.`);
+  return x;
+}
+function newId() { return "L" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+
+function entryAsset(x) {
+  const age = na(x.install_year) ? null : M.current_year - x.install_year, life = x.design_life_years;
+  const cost = !na(x.replacement_cost) ? x.replacement_cost : x.capex_estimate;
+  return {id: x.id, name: x.name, site_name: x.site_name, type_name: x.type_name, install_year: x.install_year, age,
+    design_life_years: life, remaining_life: na(age) || na(life) ? null : life - age, life_state: FE.lifeState(age, life) === "판단불가" ? null : FE.lifeState(age, life),
+    condition_score: x.condition_score, criticality: null, risk: null, risk_level: null, strategy: null, plan_year: null,
+    plan_status: "직접 입력", cost: na(cost) ? null : cost, cost_source: !na(x.replacement_cost) ? "교체비" : !na(x.capex_estimate) ? "투자비 추정" : null,
+    annual_energy_cost: x.annual_energy_cost, annual_om: x.annual_om, local: true};
+}
+function effectivePolicy() {
+  const pol = JSON.parse(JSON.stringify(ORIG.policy)), st = LS.settings;
+  if (!na(st.r_full)) pol.economics_full_ratio = Number(st.r_full);
+  if (!na(st.annual_budget)) pol.annual_budget = Number(st.annual_budget);
+  return pol;
+}
+function recompute() {
+  calcError = "";
+  const st = LS.settings, changed = LS.entries.length || !na(st.r_full) || !na(st.annual_budget);
+  const restore = () => { const o = JSON.parse(JSON.stringify(ORIG)); D.policy = o.policy; D.analysis = o.analysis; D.budget = o.budget; D.assets = o.assets; };
+  if (!FE || !changed) restore();
+  else {
+    try {
+      const pol = effectivePolicy();
+      let rows = JSON.parse(JSON.stringify(ORIG.analysis.rows));
+      if (!na(st.r_full)) rows = rows.map((r) => FE.applyFullRatio(r, pol.economics_full_ratio));
+      rows = FE.finish(rows.concat(LS.entries.map((x) => FE.analyzeEntry(x, D.basis, pol, M.current_year))), pol);
+      D.policy = pol;
+      D.analysis = {rows, ready_count: rows.filter((r) => r.status === READY).length, total_count: rows.length};
+      D.budget = na(pol.annual_budget) ? {comparison: null, reason: ORIG.budget.reason || "연간 예산 미설정"}
+        : {comparison: FE.budgetCompare(rows, pol.annual_budget), reason: ""};
+      D.assets = JSON.parse(JSON.stringify(ORIG.assets)).concat(LS.entries.map(entryAsset));
+    } catch (err) { calcError = String(err && err.message || err); restore(); }
+  }
+  A = D.analysis.rows; AS = D.assets; B = D.budget;
+  byId = {}; A.forEach((r) => byId[r.id] = r);
+  if (!byId[selected]) selected = (A.find((r) => r.rank === 1) || A[0] || {}).id;
+}
+
+function download(name, text, type) {
+  const blob = new Blob([text], {type: type + ";charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; };
+function htmlWithEntries() {
+  const i = SRC.indexOf(LOCAL_DECL), j = SRC.indexOf("\n", i);
+  if (i < 0 || j < 0) throw new Error("이 파일에서 입력값 자리를 찾지 못했습니다.");
+  const data = JSON.stringify(LS).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  return SRC.slice(0, i) + LOCAL_DECL + data + ";" + SRC.slice(j);
+}
+const CSV_COLS = [["사업장", "site_name"], ["설비명", "name"], ["설비 분류", "type_name"], ["용량 단위", "capacity_unit"], ["기존 용량", null], ["필요 용량", null],
+  ["설치연도", "install_year"], ["내용연수 (년)", "design_life_years"], ["상태 점수 (1~5)", "condition_score"], ["연간 에너지비 (백만원)", "annual_energy_cost"],
+  ["연간 유지관리비 (백만원)", "annual_om"], ["교체비 (백만원)", "replacement_cost"], ["투자비 추정 (백만원)", "capex_estimate"], ["운영 상태", null], ["비고", "_note"]];
+function entriesCsv() {
+  const q = (v) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const note = (x) => "HTML 대시보드 직접 입력" + (x.failure_count ? ` · 실측 고장 ${x.failure_count}건${na(x.failure_cost_total) ? "" : ` · 비용 ${x.failure_cost_total}`} · 이력 ${dflt(x.history_years, "—")}년 (고장·정지 이력 시트에 건별로 따로 입력)` : "");
+  return "﻿" + [CSV_COLS.map((c) => q(c[0])).join(",")].concat(LS.entries.map((x) => CSV_COLS.map((c) => q(c[1] === "_note" ? note(x) : c[1] ? x[c[1]] : "")).join(","))).join("\r\n") + "\r\n";
+}
+
+function entry() {
+  if (!FE) return '<div class="banner warn"><b>이 파일에는 계산 엔진이 없습니다.</b> 최신 FIC에서 HTML 대시보드를 다시 내보내 주세요.</div>';
+  const loc = A.filter((r) => r.local), pol = D.policy, st = LS.settings;
+  let h = `<div class="banner"><b>여기서 설비를 등록하면 FIC와 같은 계산식으로 바로 계산해 모든 화면(우선순위 · 생애주기 · 예산)에 반영합니다.</b> 입력값은 이 브라우저에만 저장되고 어디로도 전송되지 않습니다. 다른 PC로 옮기거나 공유하려면 아래 'HTML로 저장'을 쓰세요.</div>`;
+  if (!storeOk) h += '<div class="banner warn"><b>이 브라우저는 자동 저장을 막고 있습니다.</b> 창을 닫으면 입력이 사라지니, 닫기 전에 \'HTML로 저장\' 또는 \'JSON 백업\'을 하세요.</div>';
+  if (calcError) h += `<div class="banner warn"><b>계산하지 못했습니다.</b> ${esc(calcError)} — FIC 결과만 표시합니다.</div>`;
+  if (entryMsg) h += `<div class="banner ${entryMsg.warn ? "warn" : ""}">${esc(entryMsg.t)}</div>`;
+  if (pendingImport) h += `<div class="banner warn"><b>${esc(pendingImport.name)}</b> 에서 설비 ${pendingImport.data.entries.length}개를 불러옵니다. 지금 입력된 ${LS.entries.length}개와 계산 설정은 파일 내용으로 바뀝니다.
+    <span style="margin-left:8px"><button class="btn" data-act="import-apply">불러오기</button> <button class="btn" data-act="import-cancel">취소</button></span></div>`;
+  h += '<div class="kpis">' + kpi("직접 입력 설비", num(loc.length) + "개", "이 브라우저에 저장") +
+    kpi("평가 가능", num(loc.filter((r) => r.status === READY).length) + "개", "점수·순위 산정") +
+    kpi("순위에 들어감", num(loc.filter((r) => r.rank != null).length) + "개", `전체 ${num(A.filter((r) => r.rank != null).length)}개 중`) +
+    kpi("경제성 만점 기준값", na(pol.economics_full_ratio) ? '<span class="neg">미설정</span>' : num(pol.economics_full_ratio, 2), na(st.r_full) ? "FIC 파일 값" : "이 브라우저 임시 값") +
+    kpi("연간 예산", na(pol.annual_budget) ? '<span class="neg">미설정</span>' : num(pol.annual_budget), na(st.annual_budget) ? "FIC 파일 값" : "이 브라우저 임시 값 · " + U) + "</div>";
+  // form
+  const cur0 = editId ? (LS.entries.find((e) => e.id === editId) || {}) : {};
+  const val = (f) => (f in draft ? draft[f] : dflt(cur0[f], ""));
+  const inp = (c) => c.k === "int15"
+    ? `<select data-f="${c.f}">${["", 1, 2, 3, 4, 5].map((v) => `<option value="${v}" ${String(val(c.f)) === String(v) ? "selected" : ""}>${v === "" ? "—" : v}</option>`).join("")}</select>`
+    : `<input data-f="${c.f}" value="${esc(val(c.f))}" ${c.k === "text" ? "" : 'inputmode="decimal"'} autocomplete="off">`;
+  const field = (c) => `<label class="fld"><span>${c.l}${c.req ? ' <b class="neg">*</b>' : ""}${c.u ? ` <i>(${esc(U)}${/연간/.test(c.l) ? "/년" : ""})</i>` : ""}</span>${inp(c)}${c.h ? `<small>${esc(c.h)}</small>` : ""}</label>`;
+  const grp = (t, fs) => `<div class="fgrp"><div class="fgt">${t}</div><div class="fgrid">${FIELDS.filter((c) => fs.includes(c.f)).map(field).join("")}</div></div>`;
+  h += card(editId ? "설비 수정" : "설비 등록", `<form id="entryform" autocomplete="off">
+    ${grp("기본 정보", ["site_name", "name", "type_name", "capacity_unit"])}
+    ${grp("수명 · 상태", ["install_year", "design_life_years", "condition_score"])}
+    ${grp("비용", ["annual_energy_cost", "annual_om", "replacement_cost", "capex_estimate"])}
+    ${grp("고장 이력 (실측만)", ["history_years", "failure_count", "failure_cost_total"])}
+    ${entryMsg && entryMsg.form ? `<div class="banner warn">${esc(entryMsg.form)}</div>` : ""}
+    <div class="factions"><button class="btn pri" type="submit">${editId ? "수정 저장 후 계산" : "등록하고 계산"}</button>${editId ? '<button class="btn" type="button" data-act="cancel">취소</button>' : '<button class="btn" type="button" data-act="reset">지우기</button>'}
+    <span class="mut">빈 칸은 '미입력'으로 두고 추정하지 않습니다 · 필요한 값이 없으면 '분석 대기'로 표시</span></div></form>`, `금액 단위 ${U}`);
+  // list
+  h += card("직접 입력한 설비", table([
+    {h: "순위", n: 1, f: (r) => r.rank ? `<b>${r.rank}</b>` : '<span class="mut">—</span>'},
+    {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}${r.type_name ? " · " + esc(r.type_name) : ""}</div>`},
+    {h: "평가 상태", f: (r) => statusPill(r.status)},
+    {h: "최적 대안", cls: () => "nw", f: (r) => esc(r.best || "—")},
+    {h: "투자비", n: 1, f: (r) => num(r.capex)}, {h: "NPV", n: 1, cls: (r) => tone(r.npv), f: (r) => signed(r.npv)},
+    {h: "종합", n: 1, f: (r) => r.total == null ? "—" : num(r.total, 1)},
+    {h: "필요한 데이터", f: (r) => `<span class="mut">${esc((r.missing || []).join(", ") || "—")}</span>`},
+    {h: "", cls: () => "nw", f: (r) => pendingDel === r.id
+      ? `<button class="btn sm danger" data-act="del-yes" data-id="${r.id}">삭제 확인</button> <button class="btn sm" data-act="del-no">취소</button>`
+      : `<button class="btn sm" data-act="edit" data-id="${r.id}">수정</button> <button class="btn sm" data-act="del" data-id="${r.id}">삭제</button>`},
+  ], loc, {click: true, empty: "아직 직접 입력한 설비가 없습니다 — 위 양식으로 등록하세요"}), "행을 누르면 오른쪽에 계산 근거");
+  // settings
+  const sv = (k) => na(st[k]) ? "" : st[k];
+  h += '<div class="row2">' + card("계산 설정 (이 브라우저에서만)", `<form id="setform" class="fgrid" style="grid-template-columns:1fr 1fr">
+      <label class="fld"><span>경제성 만점 기준값 (NPV ÷ 투자비)</span><input data-s="r_full" value="${esc(sv("r_full"))}" inputmode="decimal" placeholder="${na(ORIG.policy.economics_full_ratio) ? "FIC: 미설정" : "FIC: " + ORIG.policy.economics_full_ratio}"><small>회사 투자 기준이 정해지기 전에는 임시 값 — 시험용</small></label>
+      <label class="fld"><span>연간 예산 (${esc(U)})</span><input data-s="annual_budget" value="${esc(sv("annual_budget"))}" inputmode="decimal" placeholder="${na(ORIG.policy.annual_budget) ? "FIC: 미설정" : "FIC: " + num(ORIG.policy.annual_budget)}"><small>비우면 FIC 파일 값 사용</small></label>
+      <div class="factions" style="grid-column:1/-1"><button class="btn pri" type="submit">적용</button><button class="btn" type="button" data-act="set-clear">FIC 값으로 되돌리기</button></div></form>
+      ${!na(st.r_full) ? '<div class="banner warn" style="margin-top:10px">경제성 만점 기준값을 이 브라우저에서 임시로 정했습니다. 회사 투자 기준으로 확정된 값이 아니므로 순위는 참고용입니다.</div>' : ""}`,
+      "FIC 정책은 바뀌지 않음") +
+    card("저장 · 내보내기", `<div class="acts">
+      <button class="btn pri" data-act="save-html">HTML로 저장 (입력 포함)</button>
+      <button class="btn" data-act="export-csv">FIC 가져오기용 CSV</button>
+      <button class="btn" data-act="export-json">JSON 백업</button>
+      <label class="btn filebtn">JSON 불러오기<input type="file" accept=".json,application/json" id="importfile"></label>
+      ${LS.entries.length || !na(st.r_full) || !na(st.annual_budget) ? (pendingDel === "*" ? '<button class="btn danger" data-act="clear-yes">정말 모두 지우기</button> <button class="btn" data-act="del-no">취소</button>' : '<button class="btn" data-act="clear">입력 모두 지우기</button>') : ""}</div>
+      <ul class="notes"><li><b>HTML로 저장</b>: 지금 입력값이 들어간 새 HTML 파일 — 다른 사람에게 보내거나 다른 PC에서 그대로 열기</li>
+      <li><b>CSV</b>: FIC › Data Management › Data Import 의 '설비 대장' 시트 형식 (사업장·설비 분류·용량 단위는 FIC에 등록된 이름이어야 함). 고장 건수·비용 합계는 CSV에 넣지 않고 비고에만 적음 — FIC에는 '고장·정지 이력' 시트에 건별로 입력</li>
+      <li>마지막 저장: ${LS.saved_at ? esc(LS.saved_at.slice(0, 16).replace("T", " ")) : "—"}${storeOk ? " · 이 브라우저" : ""}</li></ul>`) + "</div>";
+  h += card("계산 방식", `<ul class="notes"><li>FIC Python 엔진(LCC · E03 AI Investment Analyst · E04 예산)을 그대로 옮긴 계산 — 같은 입력이면 같은 결과인지 자동 테스트로 확인</li>
+    <li>대안: 현행 유지 / 동일 사양 교체 / 고효율 교체 (개선률 = 투자 정책 기본값 ${rate(pol.efficiency_gain, 0)}, 설비 효율 데이터는 이 화면에서 받지 않음)</li>
+    <li>고장·정지 비용: 실측 이력 ${dflt((pol.assumptions || {}).failure_cost_min_years, 3)}년 이상이고 비용 합계가 있을 때만 현행 유지 대안에 반영, 아니면 미반영</li>
+    <li>경제성 기준(분석기간 · 할인율 · 상승률)은 이 파일을 내보낸 시점의 FIC 기준 그대로 · FIC 설비의 계산 결과는 바꾸지 않고, 순위만 직접 입력분과 함께 다시 매김</li>
+    <li>데이터 충분도는 '직접 입력'으로 표시 (운영 측정·효율 데이터 없음)</li></ul>`);
+  return h;
+}
+
+function entryAct(act, el) {
+  entryMsg = null;
+  if (act === "edit") { editId = el.dataset.id; draft = {}; pendingDel = null; render(); try { $("#entryform").scrollIntoView({block: "start"}); } catch (err) { /* ignore */ } return; }
+  if (act === "cancel" || act === "reset") { editId = null; draft = {}; render(); return; }
+  if (act === "del") { pendingDel = el.dataset.id; render(); return; }
+  if (act === "clear") { pendingDel = "*"; render(); return; }
+  if (act === "del-no") { pendingDel = null; render(); return; }
+  if (act === "del-yes") {
+    const x = LS.entries.find((e) => e.id === el.dataset.id);
+    LS.entries = LS.entries.filter((e) => e.id !== el.dataset.id);
+    if (editId === el.dataset.id) { editId = null; draft = {}; }
+    pendingDel = null; saveLocal(); recompute(); entryMsg = {t: `'${x ? x.name : ""}' 을(를) 삭제하고 다시 계산했습니다.`}; render(); return;
+  }
+  if (act === "clear-yes") { LS = {saved_at: null, entries: [], settings: {r_full: null, annual_budget: null}}; editId = null; draft = {}; pendingDel = null; saveLocal(); recompute(); entryMsg = {t: "직접 입력한 설비와 계산 설정을 모두 지웠습니다. FIC 결과만 표시합니다."}; render(); return; }
+  if (act === "set-clear") { LS.settings = {r_full: null, annual_budget: null}; saveLocal(); recompute(); entryMsg = {t: "계산 설정을 FIC 파일 값으로 되돌렸습니다."}; render(); return; }
+  try {
+    if (act === "export-json") download(`FIC_입력백업_${stamp()}.json`, JSON.stringify({format: "fic-dashboard-entries", version: 1, ...LS}, null, 2), "application/json");
+    else if (act === "export-csv") download(`FIC_설비대장_직접입력_${stamp()}.csv`, entriesCsv(), "text/csv");
+    else if (act === "save-html") download(`FIC_Dashboard_입력포함_${stamp()}.html`, htmlWithEntries(), "text/html");
+    else if (act === "import-cancel") { pendingImport = null; render(); }
+    else if (act === "import-apply") {
+      const d = pendingImport.data;
+      LS = {saved_at: null, entries: d.entries, settings: Object.assign({r_full: null, annual_budget: null}, d.settings || {})};
+      pendingImport = null; editId = null; draft = {}; saveLocal(); recompute(); entryMsg = {t: `설비 ${LS.entries.length}개를 불러와 다시 계산했습니다.`}; render();
+    }
+  } catch (err) { entryMsg = {t: String(err && err.message || err), warn: 1}; render(); }
+}
+function readImport(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const d = JSON.parse(String(fr.result || ""));
+      if (!d || !Array.isArray(d.entries)) throw new Error("FIC 대시보드 입력 백업(JSON) 파일이 아닙니다.");
+      const keep = LS.entries; LS.entries = [];
+      const entries = [];
+      try { d.entries.forEach((e, i) => { try { const x = parseEntry(e, String(e.id || newId())); entries.push(x); LS.entries = entries; } catch (err) { throw new Error(`${i + 1}번째 설비: ${err.message}`); } }); }
+      finally { LS.entries = keep; }
+      const s = d.settings || {};
+      const settings = {r_full: blank(s.r_full) ? null : parseField({l: "경제성 만점 기준값", k: "num"}, s.r_full), annual_budget: blank(s.annual_budget) ? null : parseField({l: "연간 예산", k: "num"}, s.annual_budget)};
+      pendingImport = {name: file.name, data: {entries, settings}};
+    } catch (err) { entryMsg = {t: "불러오지 못했습니다: " + String(err && err.message || err), warn: 1}; }
+    render();
+  };
+  fr.readAsText(file);
+}
+function submitEntry() {
+  const src = {};
+  FIELDS.forEach((c) => { const el = $(`#entryform [data-f="${c.f}"]`); src[c.f] = el ? el.value : ""; });
+  try {
+    const id = editId || newId(), x = parseEntry(src, id);
+    if (editId) LS.entries = LS.entries.map((e) => (e.id === editId ? x : e)); else LS.entries.push(x);
+    saveLocal(); recompute();
+    const r = byId[id];
+    entryMsg = {t: `'${x.name}' ${editId ? "수정" : "등록"} · ${r ? (r.rank ? r.rank + "순위 · " : "") + r.verdict : ""}`};
+    editId = null; draft = {}; selected = id; side = "detail"; render();
+  } catch (err) { entryMsg = {form: String(err && err.message || err)}; draft = src; render(); }
+}
+function submitSettings() {
+  const g = (k) => { const el = $(`#setform [data-s="${k}"]`); return el ? el.value : ""; };
+  try {
+    const r = blank(g("r_full")) ? null : parseField({l: "경제성 만점 기준값", k: "num"}, g("r_full"));
+    if (r !== null && r <= 0) throw new Error("경제성 만점 기준값은 0보다 커야 합니다.");
+    const b = blank(g("annual_budget")) ? null : parseField({l: "연간 예산", k: "num"}, g("annual_budget"));
+    LS.settings = {r_full: r, annual_budget: b}; saveLocal(); recompute(); entryMsg = {t: "계산 설정을 적용하고 다시 계산했습니다."};
+  } catch (err) { entryMsg = {t: String(err && err.message || err), warn: 1}; }
+  render();
+}
+document.addEventListener("submit", (e) => {
+  if (e.target.id === "entryform") { e.preventDefault(); submitEntry(); }
+  else if (e.target.id === "setform") { e.preventDefault(); submitSettings(); }
+});
+document.addEventListener("input", (e) => { const f = e.target.dataset && e.target.dataset.f; if (f) draft[f] = e.target.value; });
+document.addEventListener("change", (e) => {
+  if (e.target.id === "importfile" && e.target.files && e.target.files[0]) readImport(e.target.files[0]);
+  else { const f = e.target.dataset && e.target.dataset.f; if (f) draft[f] = e.target.value; }
+});
+loadLocal();
+recompute();
+
 /* ---------------------------------------------------------- side panel */
 const SIDES = [{id: "basis", t: "기준 · 정책"}, {id: "detail", t: "설비 상세"}, {id: "data", t: "데이터 · 주의"}];
 let side = "basis";
@@ -526,7 +825,7 @@ function sideBasis() {
 function sideDetail() {
   const r = byId[selected];
   if (!r) return card("설비 상세", '<div class="empty">투자 우선순위 표나 판단 맵에서 설비를 선택하세요</div>');
-  let h = `<div class="banner"><b>${r.rank ? r.rank + "순위 · " : ""}${esc(r.name)}</b><br>${esc(r.verdict || "")}</div>`;
+  let h = `<div class="banner"><b>${r.rank ? r.rank + "순위 · " : ""}${esc(r.name)}</b>${r.local ? ' <span class="pill amber">직접 입력</span>' : ""}<br>${esc(r.verdict || "")}</div>`;
   h += `<div class="mini"><div><div class="l">종합점수</div><div class="v">${r.total == null ? "—" : num(r.total, 1)}</div></div><div><div class="l">최적 대안 NPV</div><div class="v ${tone(r.npv)}">${signed(r.npv)}</div></div>
     <div><div class="l">투자비</div><div class="v">${num(r.capex)}</div></div><div><div class="l">IRR · 회수기간</div><div class="v">${pct(r.irr_pct)} · ${na(r.simple_payback) ? "—" : num(r.simple_payback, 1) + "년"}</div></div></div>`;
   h += card("설비 정보", `<dl class="kv"><dt>사업장</dt><dd>${esc(r.site_name || "—")}</dd><dt>종류</dt><dd>${esc(r.type_name || "—")}</dd><dt>평가 상태</dt><dd>${statusPill(r.status)}</dd>
@@ -558,8 +857,8 @@ function sideData() {
   let h = card("평가 상태", `<dl class="kv">${sts.map((s) => `<dt>${statusPill(s)}</dt><dd>${cnt(s)}개</dd>`).join("")}</dl>`);
   h += card("이 파일에 대해", `<dl class="kv"><dt>생성</dt><dd>${esc(M.generated_at)}</dd><dt>기준 연도</dt><dd>${M.current_year}</dd><dt>금액 단위</dt><dd>${esc(U)} (${esc(M.currency)})</dd>
     <dt>사업장 · 사업</dt><dd>${P.sites.length} · ${P.projects.length}</dd><dt>설비</dt><dd>${AS.length}</dd></dl>
-    <ul class="notes"><li>FIC에서 내보낸 시점의 결과를 담은 읽기 전용 파일입니다. 값을 바꾸려면 FIC에서 수정한 뒤 다시 내보내세요.</li>
-    <li>모든 숫자는 FIC 계산 엔진(LCC · E03 · E04) 결과 그대로이며, 이 파일에서 새로 계산하거나 추정하지 않습니다.</li>
+    <ul class="notes"><li>FIC에서 내보낸 시점의 결과입니다. FIC 설비의 값을 바꾸려면 FIC에서 수정한 뒤 다시 내보내세요.</li>
+    <li>FIC 설비의 숫자는 FIC 계산 엔진(LCC · E03 · E04) 결과 그대로입니다. ⑦ 데이터 입력에서 등록한 설비만 이 파일 안에서 같은 계산식으로 계산합니다 (직접 입력 ${num(A.filter((r) => r.local).length)}개).</li>
     <li>인터넷 연결 없이 열립니다.</li></ul>`);
   if (M.note) h += `<div class="banner warn">${esc(M.note)}</div>`;
   h += card("한계 · 미완성", `<ul class="notes"><li>현행 유지 대안의 고장·정지 비용은 실측 이력 ${dflt((D.policy.assumptions || {}).failure_cost_min_years, 3)}개 연도 이상일 때만 반영</li><li>고효율 교체 투자비는 견적이 없으면 동일 사양 교체비로 가정</li><li>법규 점검 데이터 미반영 (긴급성 = 내용연수만) — 추가 검증 필요</li><li>ESCO · 생산량 보정 · M&amp;V — 미완성</li></ul>`);
@@ -575,12 +874,16 @@ function chips() {
     `<span class="chip ${D.analysis.ready_count ? "green" : "amber"}">평가 가능 ${D.analysis.ready_count}/${D.analysis.total_count}</span>`];
   if ([...P.sites, ...P.projects].some((x) => /\[DEMO\]/.test(x.name || "")) || A.some((r) => /\[DEMO\]/.test(r.site_name || ""))) ch.push('<span class="chip amber">DEMO 데이터 포함</span>');
   if (M.note) ch.push(`<span class="chip red" title="${esc(M.note)}">예시 값 포함</span>`);
+  const nl = A.filter((r) => r.local).length;
+  if (nl) ch.push(`<span class="chip amber">직접 입력 ${nl}개 포함</span>`);
+  if (!na(LS.settings.r_full) || !na(LS.settings.annual_budget)) ch.push('<span class="chip amber">계산 설정 임시 값</span>');
   return ch.join("");
 }
 function safe(f) {
   try { return f(); } catch (err) { return `<div class="banner warn"><b>이 영역을 표시하지 못했습니다.</b> ${esc(err && err.message || err)} — FIC에서 다시 내보내 주세요.</div>`; }
 }
 function render() {
+  $("#chips").innerHTML = chips();
   $("#tabs").innerHTML = PANES.map((p, i) => `<button class="tab ${p.id === cur ? "on" : ""}" data-tab="${p.id}"><span class="n">${"①②③④⑤⑥⑦⑧"[i]}</span>${p.t}</button>`).join("");
   $("#main").innerHTML = PANES.map((p) => `<section class="pane ${p.id === cur ? "on" : ""}" id="p-${p.id}"><h2 class="ptitle">${p.t}</h2>${safe(p.f)}</section>`).join("");
   renderSide();
@@ -591,6 +894,8 @@ function renderSide() {
   $("#side").innerHTML = SIDES.map((s) => `<div class="sidepane" style="display:${s.id === side ? "grid" : "none"};gap:10px">${safe(f[s.id])}</div>`).join("");
 }
 document.addEventListener("click", (e) => {
+  const act = e.target.closest("[data-act]");
+  if (act) { e.preventDefault(); entryAct(act.dataset.act, act); return; }
   const t = e.target.closest("[data-tab]"), s = e.target.closest("[data-side]"), sel = e.target.closest("[data-sel]");
   if (t) {
     cur = t.dataset.tab; render();
@@ -598,10 +903,9 @@ document.addEventListener("click", (e) => {
     try { window.scrollTo(0, 0); } catch (err) { /* ignore */ }
   }
   else if (s) { side = s.dataset.side; renderSide(); }
-  else if (sel) { const id = Number(sel.dataset.sel); if (byId[id]) { selected = id; side = "detail"; render(); } }
+  else if (sel) { const r = byId[sel.dataset.sel]; if (r) { selected = r.id; side = "detail"; render(); } }
 });
 $("#st").textContent = `${M.subtitle} · 기준 연도 ${M.current_year} · 금액 단위 ${U}`;
-$("#chips").innerHTML = chips();
 $("#foot").textContent = `${M.title} · ${M.generated_at} 내보냄 · ${M.disclaimer}`;
 render();
 })();
