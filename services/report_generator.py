@@ -52,11 +52,12 @@ def feasibility_text(an: dict) -> list[str]:
     best = s.loc[s.LCC.idxmin()]
     lines.append(f"최저 LCC 대안: {best['대안']} — LCC {best['LCC']:,.0f} {config.MONEY_UNIT}")
     if an["baseline"]:
-        lines.append(f"기준 대안: {an['baseline']} (NPV·회수기간·ROI는 기준 대안 대비 증분)")
+        lines.append(f"기준 대안: {an['baseline']} (NPV·IRR·회수기간·ROI는 기준 대안 대비 증분)")
         for _, r in s[s["대안"] != an["baseline"]].iterrows():
             pb = "회수 불가" if pd.isna(r["단순 회수(년)"]) else f"{r['단순 회수(년)']:.1f}년"
             dpb = "분석기간 내 회수 불가" if pd.isna(r["할인 회수(년)"]) else f"{r['할인 회수(년)']:.1f}년"
-            lines.append(f"· {r['대안']}: NPV {r['NPV']:+,.0f}, 단순 회수 {pb}, 할인 회수 {dpb}, ROI "
+            irr = "산정 불가" if pd.isna(r.get("IRR(%)")) else f"{r['IRR(%)']:.1f}%"
+            lines.append(f"· {r['대안']}: NPV {r['NPV']:+,.0f}, IRR {irr}, 단순 회수 {pb}, 할인 회수 {dpb}, ROI "
                          + ("—" if pd.isna(r["ROI(%)"]) else f"{r['ROI(%)']:.0f}%"))
     lines.append("본 결과는 입력된 가정에 따른 개략 경제성 분석이며, 공급 안정성·생산중단 위험 등 비재무 요소와 함께 투자심의에서 종합 판단해야 합니다.")
     return lines
@@ -85,12 +86,12 @@ def export_feasibility(an: dict, sensitivity: pd.DataFrame | None = None, out_di
             an["nonfin"].reset_index().to_excel(xw, sheet_name="Non-financial", index=False)
         if sensitivity is not None and len(sensitivity):
             sensitivity.to_excel(xw, sheet_name="Sensitivity", index=False)
-        money = set(an["summary"].columns) - {"대안", "비고", "ROI(%)", "단순 회수(년)", "할인 회수(년)"}
+        money = set(an["summary"].columns) - {"대안", "비고", "IRR(%)", "ROI(%)", "단순 회수(년)", "할인 회수(년)"}
         for ws in xw.book.worksheets:
             _style_sheet(ws, money_cols=money | {"capex", "energy", "maintenance", "replacement", "residual", "total_cost",
                                                  "pv_cost", "cum_cost", "cum_pv_cost", "net_saving", "pv_net_saving", "cum_pv_net",
                                                  "하향", "기준", "상향", "범위"},
-                         pct_cols={"ROI(%)", "단순 회수(년)", "할인 회수(년)"}, widths={"투자 타당성 검토서 (LCC 기반)": 120})
+                         pct_cols={"IRR(%)", "ROI(%)", "단순 회수(년)", "할인 회수(년)"}, widths={"투자 타당성 검토서 (LCC 기반)": 120})
     return path
 
 

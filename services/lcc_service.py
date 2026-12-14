@@ -39,7 +39,7 @@ def analyze(study_id: int) -> dict:
         "연간 유지관리비": r.annual_maintenance, "분석기간 총비용(명목)": r.total_nominal_cost,
         "에너지비 PV": r.pv_breakdown["에너지비 PV"], "유지관리비 PV": r.pv_breakdown["유지관리비 PV"],
         "교체비 PV": r.pv_breakdown["교체비 PV"], "잔존가치 PV": r.pv_breakdown["잔존가치 PV"], "LCC": r.lcc,
-        "NPV": r.npv, "ROI(%)": r.roi_pct, "단순 회수(년)": r.simple_payback, "할인 회수(년)": r.discounted_payback,
+        "NPV": r.npv, "IRR(%)": r.irr_pct, "ROI(%)": r.roi_pct, "단순 회수(년)": r.simple_payback, "할인 회수(년)": r.discounted_payback,
         "비고": " · ".join(r.notes)} for r in results])
     nonfin = rows.set_index("label")[list(NONFIN)].rename(columns=NONFIN) if len(rows) else pd.DataFrame()
     return dict(study=study, assumptions=a, rows=rows, alts=alts, results=results, summary=summary, baseline=base, nonfin=nonfin)
