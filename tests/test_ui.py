@@ -299,3 +299,25 @@ def test_ai_analyst_shows_failure_cost_status(app):
     assert not at.exception, [e.value for e in at.exception]
     body = " ".join(m.body for m in at.markdown)
     assert "고장·정지 비용" in body and ("반영" in body or "미반영" in body)
+
+
+def test_ai_analyst_budget_tab_compares_methods_and_saves(app):
+    """Phase 7-5c: with a budget and the full-score ratio set, the Budget tab shows both methods and records a run."""
+    import config
+    from services import investment_policy as ip
+    from services.ai import budget as bg
+    ip.save(dict(name="t", weights=config.POLICY_DEFAULTS["weights"], efficiency_gain=0.1, economics_full_ratio=1.0,
+                 annual_budget=1000.0, effective_from="2027-01-01"), app)
+    at = run("pages/07_ai_investment_analyst.py")
+    assert not at.exception, [e.value for e in at.exception]
+    body = " ".join(m.body for m in at.markdown)
+    assert "방식 간 차이" in body and "제약 조건" in body
+    next(b for b in at.button if b.label == "비교 결과 기록").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(db.list_ai_runs(bg.ENGINE, path=app)) == 1
+
+
+def test_ai_analyst_budget_tab_without_budget(app):
+    at = run("pages/07_ai_investment_analyst.py")
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("연간 예산이 설정되지 않았습니다" in i.body for i in at.info)
