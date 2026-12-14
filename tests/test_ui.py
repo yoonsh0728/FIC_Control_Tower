@@ -249,6 +249,10 @@ def test_ai_analyst_page_and_save(app):
 
 
 def test_ai_analyst_unset_r_full_shows_status_lists(app):
+    import config
+    from services import investment_policy as ip
+    ip.save(dict(name="blank", weights=config.POLICY_DEFAULTS["weights"], efficiency_gain=0.1, economics_full_ratio=None,
+                 effective_from="2027-01-01"), app)
     at = run("pages/07_ai_investment_analyst.py")
     assert not at.exception, [e.value for e in at.exception]
     body = " ".join(m.body for m in at.markdown) + " ".join(str(c.body) for c in at.caption)
@@ -258,12 +262,12 @@ def test_ai_analyst_unset_r_full_shows_status_lists(app):
 def test_settings_policy_saves_r_full(app):
     at = run("pages/08_settings.py")
     form = [n for n in at.number_input if "st_policy" in str(n.form_id)]
-    next(n for n in form if n.label.startswith("경제성 만점 기준값")).set_value(1.0)
+    next(n for n in form if n.label.startswith("경제성 만점 기준값")).set_value(0.8)
     next(t for t in at.text_input if t.label == "정책명 *" and "st_policy" in str(t.form_id)).set_value("r")
     next(b for b in at.button if b.label == "새 정책 저장").click().run()
     assert not at.exception, [e.value for e in at.exception]
     from services import investment_policy as ip
-    assert ip.current(app)["economics_full_ratio"] == 1.0
+    assert ip.current(app)["economics_full_ratio"] == 0.8
 
 
 def test_lcc_new_study_period_select(app):
