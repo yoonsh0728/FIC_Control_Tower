@@ -558,6 +558,29 @@ CREATE TABLE IF NOT EXISTS judgment_reviews (               -- Phase 8-3 AI 판�
     reviewer TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS backtest_cases (                -- Phase 8-4 예측 vs 실적 (과거 사례 역검증)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_name TEXT NOT NULL,
+    data_kind TEXT NOT NULL CHECK (data_kind IN ('실제', '가상', '공개 사례')),
+    equipment_id INTEGER REFERENCES equipment_systems(id) ON DELETE SET NULL,
+    equipment_label TEXT,                          -- 설비 종류·설명 (설비 대장에 없는 공개 사례)
+    source_url TEXT,                               -- 공개 사례 출처 (필수)
+    source_note TEXT,                              -- 출처에 적힌 그대로의 수치·쪽
+    checked_on TEXT,                               -- 출처 확인일
+    currency TEXT NOT NULL DEFAULT '백만원',        -- 사례 금액 단위 (공개 사례는 원문 통화)
+    baseline_date TEXT,                            -- 기준 시점 (투자 결정일) — 이후 데이터는 예측에 쓰지 않음
+    basis_applied TEXT,                            -- 당시 기준 / 현재 기준
+    inputs_json TEXT,                              -- 투자 전 입력
+    prediction_json TEXT,                          -- FIC 예측 스냅샷 (생성 시 고정, 다시 계산하지 않음)
+    actual_capex REAL,
+    actual_energy_saving REAL,                     -- 투자 후 연간 에너지비 절감 실적 (보정 전)
+    actual_failure_after REAL,                     -- 투자 후 연간 고장·정지 비용 실적
+    actual_value TEXT,                             -- 투자 후 평가: 가치 있었음 / 가치 없었음
+    actual_note TEXT,
+    generator TEXT,                                -- 가상 사례 생성 규칙·시드
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS audit_log (                       -- 변경 이력 (append-only)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     table_name TEXT NOT NULL,

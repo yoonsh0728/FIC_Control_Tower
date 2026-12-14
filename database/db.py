@@ -1603,6 +1603,83 @@ def list_judgment_reviews(data_kind: str | None = None, path=None) -> pd.DataFra
     return query_df(sql + " ORDER BY id", prm, path)
 
 
+# =========================================================== Phase 8-4: backtest cases (predicted vs actual)
+BACKTEST_KINDS = ["실제", "가상", "공개 사례"]
+BACKTEST_VALUES = ["가치 있었음", "가치 없었음"]
+BACKTEST_BASIS = ["당시 기준", "현재 기준"]
+_BT_ACTUAL = ["actual_capex", "actual_energy_saving", "actual_failure_after", "actual_value", "actual_note"]
+
+
+def _bt_actuals(d: dict) -> dict:
+    out = {}
+    for k, lab in (("actual_capex", "실제 투자비"), ("actual_failure_after", "투자 후 고장 비용")):
+        if k in d:
+            out[k] = _nonneg(d.get(k), lab)
+    if "actual_energy_saving" in d:                 # may be negative (energy cost rose after the investment)
+        v = d.get("actual_energy_saving")
+        try:
+            out["actual_energy_saving"] = None if v in (None, "") or (isinstance(v, float) and v != v) else float(v)
+        except (TypeError, ValueError):
+            raise ValidationError("'에너지 절감 실적' 은(는) 숫자여야 합니다.")
+    if "actual_value" in d:
+        v = d.get("actual_value")
+        if v in (None, ""):
+            out["actual_value"] = None
+        elif v not in BACKTEST_VALUES:
+            raise ValidationError("'투자 후 평가' 는 " + " / ".join(BACKTEST_VALUES) + " 중 하나여야 합니다.")
+        else:
+            out["actual_value"] = v
+    if "actual_note" in d:
+        out["actual_note"] = d.get("actual_note")
+    return out
+
+
+def add_backtest_case(data: dict, path=None) -> int:
+    d = dict(data)
+    if d.get("data_kind") not in BACKTEST_KINDS:
+        raise ValidationError("'구분' 은 " + " / ".join(BACKTEST_KINDS) + " 중 하나여야 합니다.")
+    d["case_name"] = _req(d.get("case_name"), "사례명")
+    if d["data_kind"] == "공개 사례" and not (d.get("source_url") or "").startswith("http"):
+        raise ValidationError("공개 사례는 출처 URL이 필요합니다.")
+    d["baseline_date"] = _date(d.get("baseline_date"), "기준 시점")
+    d["checked_on"] = _date(d.get("checked_on"), "출처 확인일")
+    if d.get("basis_applied") not in (None, *BACKTEST_BASIS):
+        raise ValidationError("'적용 기준' 은 당시 기준 / 현재 기준 중 하나여야 합니다.")
+    for k in ("inputs_json", "prediction_json"):
+        if isinstance(d.get(k), (dict, list)):
+            d[k] = _js(d[k])
+    d.update(_bt_actuals(d))
+    d["currency"] = d.get("currency") or "백만원"
+    keys = ["case_name", "data_kind", "equipment_id", "equipment_label", "source_url", "source_note", "checked_on",
+            "currency", "baseline_date", "basis_applied", "inputs_json", "prediction_json", *_BT_ACTUAL, "generator"]
+    return execute(f"INSERT INTO backtest_cases({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",
+                   [d.get(k) for k in keys], path)
+
+
+def update_backtest_actuals(case_id: int, data: dict, path=None) -> None:
+    """Only the actual (투자 후) fields change; the prediction snapshot is never recomputed."""
+    a = _bt_actuals({k: v for k, v in data.items() if k in _BT_ACTUAL})
+    if not a:
+        return
+    sets = ", ".join(f"{k}=?" for k in a) + ", updated_at=CURRENT_TIMESTAMP"
+    execute(f"UPDATE backtest_cases SET {sets} WHERE id=?", [*a.values(), int(case_id)], path)
+
+
+def list_backtest_cases(data_kind: str | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT * FROM backtest_cases"
+    prm = []
+    if data_kind:
+        sql += " WHERE data_kind=?"
+        prm.append(data_kind)
+    return query_df(sql + " ORDER BY id", prm, path)
+
+
+def delete_virtual_backtests(path=None) -> int:
+    n = len(query_df("SELECT id FROM backtest_cases WHERE data_kind=?", ["가상"], path))
+    execute("DELETE FROM backtest_cases WHERE data_kind=?", ["가상"], path)
+    return n
+
+
 # =========================================================== Phase 7-5d: decision history (append-only)
 def add_investment_decision(data: dict, path=None) -> int:
     d = dict(data)
