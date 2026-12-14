@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FIC Control Tower</title>
+<style>
+/* FIC Control Tower — single-file results dashboard. Same tokens as the Streamlit app (config.py):
+   navy #0E2547 · accent #1E4FA3 · page #F4F6FA · rule #E1E6EE · Pretendard / Malgun Gothic. No external files. */
+:root{--navy:#0E2547;--navy2:#163563;--accent:#1E4FA3;--accent-soft:#E8EFFB;--ink:#16202E;--muted:#5F6B7A;--faint:#98A2B3;
+--rule:#E1E6EE;--page:#F4F6FA;--card:#fff;--pos:#067647;--pos-soft:#ECFDF3;--neg:#B42318;--neg-soft:#FEF3F2;--warn:#B54708;--warn-soft:#FFFAEB;
+--c1:#1E4FA3;--c2:#5B8DEF;--c3:#F5A524;--c4:#8E9BB0;--c5:#0E9384}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink);font:13px/1.5 Pretendard,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+.wrap{max-width:1680px;margin:0 auto;padding:14px 18px 28px}
+/* header */
+.hdr{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 16px}
+.mark{width:34px;height:34px;flex:none;border-radius:8px;background:var(--navy);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding-bottom:8px}
+.mark i{width:5px;background:#fff;border-radius:1px}
+.hdr h1{margin:0;font-size:18px;font-weight:700;color:var(--navy);white-space:nowrap}
+.hdr .sub{color:var(--muted);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;justify-content:flex-end}
+.chip{display:inline-block;border-radius:5px;padding:2px 8px;font-size:11.5px;font-weight:600;border:1px solid var(--rule);background:#F8FAFC;color:var(--muted);white-space:nowrap}
+.chip.blue{background:var(--accent-soft);border-color:#C9D8F5;color:var(--accent)}
+.chip.green{background:var(--pos-soft);border-color:#ABEFC6;color:var(--pos)}
+.chip.amber{background:var(--warn-soft);border-color:#FEDF89;color:var(--warn)}
+.chip.red{background:var(--neg-soft);border-color:#FECDCA;color:var(--neg)}
+.btn{border:1px solid var(--rule);background:#fff;border-radius:6px;padding:6px 12px;font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+/* tabs */
+.tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto;padding-bottom:2px}
+.tab{flex:none;border:1px solid var(--rule);background:#fff;border-radius:6px;padding:7px 14px;font:inherit;font-weight:600;color:var(--ink);cursor:pointer}
+.tab:hover{border-color:var(--accent)}
+.tab.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.tab .n{opacity:.6;margin-right:4px}
+/* layout */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:12px;align-items:start}
+.main{display:grid;gap:12px;min-width:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;min-width:0}
+.card h2{margin:0 0 8px;font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:8px}
+.card h2 .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.card h2 .r{margin-left:auto;font-weight:500;font-size:11.5px;color:var(--muted)}
+.banner{border-radius:8px;padding:9px 12px;font-size:12.5px;border:1px solid #C9D8F5;background:var(--accent-soft);color:#173B7A}
+.banner.warn{border-color:#FEDF89;background:var(--warn-soft);color:#7A2E0E}
+.banner b{font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:10px 12px}
+.kpi .l{color:var(--muted);font-size:11.5px}
+.kpi .v{font-size:20px;font-weight:700;color:var(--navy);letter-spacing:-.3px;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .d{color:var(--faint);font-size:11px}
+/* side panel */
+.side{position:sticky;top:12px;display:grid;gap:10px;max-height:calc(100vh - 24px);overflow:auto}
+.seg{display:flex;background:#EEF2F7;border-radius:8px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;border-radius:6px;padding:7px 4px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button.on{background:#fff;color:var(--navy);box-shadow:0 1px 2px rgba(16,24,40,.08)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mini>div{border:1px solid var(--rule);border-radius:8px;padding:8px 10px;text-align:center}
+.mini .l{font-size:11px;color:var(--muted)}
+.mini .v{font-size:16px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums}
+.wbar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--muted)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+ul.notes{margin:4px 0 0;padding-left:16px;color:var(--muted);font-size:12px}
+ul.notes li{margin:2px 0}
+/* tables */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--rule);padding:6px 8px;white-space:nowrap;background:#FAFBFC}
+td{border-bottom:1px solid #EEF1F5;padding:6px 8px;vertical-align:top}
+td.nw{white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.click{cursor:pointer}
+tr.click:hover td{background:#F7F9FD}
+tr.sel td{background:var(--accent-soft)}
+.pos{color:var(--pos)} .neg{color:var(--neg)} .mut{color:var(--faint)}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:600;white-space:nowrap;background:#EEF2F7;color:var(--muted)}
+.pill.green{background:var(--pos-soft);color:var(--pos)} .pill.red{background:var(--neg-soft);color:var(--neg)}
+.pill.amber{background:var(--warn-soft);color:var(--warn)} .pill.blue{background:var(--accent-soft);color:var(--accent)}
+.empty{color:var(--faint);text-align:center;padding:22px 8px;font-size:12.5px}
+svg text{font-family:inherit}
+.foot{color:var(--faint);font-size:11px;margin-top:14px;text-align:center}
+.tip{position:fixed;pointer-events:none;background:var(--navy);color:#fff;font-size:11.5px;padding:5px 8px;border-radius:5px;opacity:0;transition:opacity .1s;z-index:9;max-width:280px}
+section.pane{display:none}
+section.pane.on{display:grid;gap:12px}
+.ptitle{display:none}
+@media (max-width:1180px){.grid{grid-template-columns:1fr}.side{position:static;max-height:none}}
+@media (max-width:760px){.row2{grid-template-columns:1fr}.hdr{flex-wrap:wrap}.chips{margin-left:0;justify-content:flex-start}}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  html,body{background:#fff;font-size:11px}
+  .tabs,.seg,.btn,.tip{display:none!important}
+  .grid{grid-template-columns:1fr}
+  .side{position:static;max-height:none}
+  section.pane{display:grid!important;gap:10px;break-before:page}
+  section.pane:first-of-type{break-before:auto}
+  .ptitle{display:block;font-size:15px;font-weight:700;color:var(--navy);margin:0}
+  .card,.kpi{break-inside:avoid}
+  .sidepane{display:block!important;margin-bottom:8px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hdr">
+    <div class="mark"><i style="height:9px"></i><i style="height:14px"></i><i style="height:19px"></i></div>
+    <div><h1 id="t">FIC Control Tower · 결과 대시보드</h1><div class="sub" id="st"></div></div>
+    <div class="chips" id="chips"></div>
+    <button class="btn" onclick="window.print()">인쇄 / PDF</button>
+  </header>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="grid">
+    <main class="main" id="main"></main>
+    <aside class="side">
+      <div class="seg" id="seg"></div>
+      <div id="side"></div>
+    </aside>
+  </div>
+  <div class="foot" id="foot"></div>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+const D = /*__FIC_DATA__*/null;
+(function () {
+"use strict";
+const $ = (s, el) => (el || document).querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const na = (v) => v === null || v === undefined || (typeof v === "number" && !isFinite(v));
+const num = (v, d = 0) => na(v) ? "—" : Number(v).toLocaleString("ko-KR", {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = (v, d = 1) => na(v) ? "—" : num(v, d) + "%";
+const rate = (v, d = 1) => na(v) ? "—" : num(v * 100, d) + "%";
+const signed = (v, d = 0) => na(v) ? "—" : (v > 0 ? "+" : "") + num(v, d);
+const tone = (v) => na(v) ? "mut" : v > 0 ? "pos" : v < 0 ? "neg" : "";
+const eok = (v) => na(v) ? "—" : num(v / 100, 1) + "억원";
+const C = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)"];
+const HEX = {c1: "#1E4FA3", c2: "#5B8DEF", c3: "#F5A524", c4: "#8E9BB0", c5: "#0E9384", pos: "#067647", neg: "#B42318", warn: "#B54708", rule: "#E1E6EE", muted: "#5F6B7A", navy: "#0E2547"};
+const PAL = [HEX.c1, HEX.c2, HEX.c3, HEX.c4, HEX.c5];
+
+if (!D) { $("#main").innerHTML = '<div class="card empty">데이터가 없습니다. FIC에서 HTML 대시보드를 다시 내보내 주세요.</div>'; return; }
+const M = D.meta, U = M.money_unit, READY = M.status_labels.ready;
+const A = D.analysis.rows, P = D.portfolio, AS = D.assets, B = D.budget, AP = D.approvals;
+const byId = {}; A.forEach((r) => byId[r.id] = r);
+let selected = (A.find((r) => r.rank === 1) || A[0] || {}).id;
+
+/* ---------------------------------------------------------- tooltip */
+const tip = $("#tip");
+document.addEventListener("mousemove", (e) => {
+  const t = e.target.closest && e.target.closest("[data-tip]");
+  if (!t) { tip.style.opacity = 0; return; }
+  tip.textContent = t.getAttribute("data-tip");
+  tip.style.opacity = 1;
+  const x = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px";
+});
+
+/* ---------------------------------------------------------- tiny SVG charts */
+function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
+function ticks(lo, hi, n = 4) { const out = []; for (let i = 0; i <= n; i++) out.push(lo + (hi - lo) * i / n); return out; }
+const short = (s, n = 9) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+
+/* vertical columns: grouped or stacked, negatives allowed */
+function columns(o) {
+  const W = o.width || 640, H = o.height || 240, L = 62, R = 10, T = 12, Bm = 34;
+  const n = o.labels.length; if (!n) return '<div class="empty">표시할 데이터가 없습니다</div>';
+  let hi = 0, lo = 0;
+  o.labels.forEach((_, i) => {
+    if (o.stacked) { let p = 0, q = 0; o.series.forEach((s) => { const v = s.values[i] || 0; v > 0 ? p += v : q += v; }); hi = Math.max(hi, p); lo = Math.min(lo, q); }
+    else o.series.forEach((s) => { const v = s.values[i]; if (!na(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } });
+  });
+  hi *= 1.08; lo *= 1.08; if (hi === lo) hi = 1;
+  const step = niceMax((hi - lo) / 4); hi = Math.ceil(hi / step) * step; lo = Math.floor(lo / step) * step;
+  const tk = []; for (let t = lo; t <= hi + step / 2; t += step) tk.push(Math.abs(t) < step / 1e6 ? 0 : t);
+  const y = (v) => T + (hi - v) / (hi - lo) * (H - T - Bm);
+  const bw = (W - L - R) / n, gw = bw * 0.62;
+  let g = "";
+  tk.forEach((t) => { g += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? "#B8C2D0" : HEX.rule}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end" font-size="10.5" fill="${HEX.muted}">${num(t, step < 1 ? 1 : 0)}</text>`; });
+  o.labels.forEach((lab, i) => {
+    const x0 = L + bw * i + (bw - gw) / 2;
+    if (o.stacked) {
+      let p = 0, q = 0;
+      o.series.forEach((s, k) => { const v = s.values[i]; if (na(v) || !v) return; const a = v > 0 ? p : q, b = a + v; v > 0 ? p = b : q = b;
+        g += `<rect x="${x0}" width="${gw}" y="${Math.min(y(a), y(b))}" height="${Math.max(1, Math.abs(y(a) - y(b)))}" fill="${s.color || PAL[k]}" data-tip="${esc(lab)} · ${esc(s.name)}: ${num(v, o.dec || 0)}${o.unit ? " " + o.unit : ""}"/>`; });
+    } else {
+      const m = o.series.length, w = gw / m;
+      o.series.forEach((s, k) => { const v = s.values[i]; if (na(v)) return;
+        const col = s.colorFn ? s.colorFn(v) : (s.color || PAL[k]);
+        g += `<rect x="${x0 + w * k}" width="${Math.max(1, w - 2)}" y="${Math.min(y(0), y(v))}" height="${Math.max(1, Math.abs(y(0) - y(v)))}" fill="${col}" rx="2" data-tip="${esc(lab)} · ${esc(s.name)}: ${num(v, o.dec || 0)}${o.unit ? " " + o.unit : ""}"/>`;
+        if (o.values) g += `<text x="${x0 + w * k + w / 2 - 1}" y="${v >= 0 ? y(v) - 4 : y(v) + 12}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${HEX.navy}">${num(v, o.dec || 0)}</text>`; });
+    }
+    g += `<text x="${L + bw * i + bw / 2}" y="${H - Bm + 15}" text-anchor="middle" font-size="11" fill="${HEX.muted}">${esc(short(lab, o.cut || 10))}<title>${esc(lab)}</title></text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${g}</svg>` + legend(o.series);
+}
+function legend(series) { return series.length > 1 ? '<div class="legend">' + series.map((s, k) => `<span><i style="background:${s.color || PAL[k]}"></i>${esc(s.name)}</span>`).join("") + "</div>" : ""; }
+
+/* horizontal stacked bars (0..max) */
+function hbars(o) {
+  const W = o.width || 640, rowH = 26, L = o.left || 150, R = 46, T = 6;
+  const H = T + o.rows.length * rowH + 22;
+  if (!o.rows.length) return '<div class="empty">표시할 데이터가 없습니다</div>';
+  const max = o.max || niceMax(Math.max(...o.rows.map((r) => r.parts.reduce((a, p) => a + (p.v || 0), 0)), 1));
+  const x = (v) => L + v / max * (W - L - R);
+  let g = "";
+  ticks(0, max, max === 100 ? 4 : 5).forEach((t) => { g += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H - 20}" stroke="${HEX.rule}"/><text x="${x(t)}" y="${H - 6}" font-size="10.5" text-anchor="middle" fill="${HEX.muted}">${num(t)}</text>`; });
+  o.rows.forEach((r, i) => {
+    const yy = T + i * rowH + 5; let acc = 0;
+    g += `<text x="${L - 8}" y="${yy + 12}" text-anchor="end" font-size="11.5" fill="${HEX.navy}" ${r.id != null ? `data-sel="${r.id}" style="cursor:pointer"` : ""}>${esc(short(r.label, 16))}<title>${esc(r.label)}</title></text>`;
+    r.parts.forEach((p, k) => { if (!p.v) return; g += `<rect x="${x(acc)}" y="${yy}" width="${Math.max(0.5, x(acc + p.v) - x(acc))}" height="16" fill="${p.color || PAL[k]}" data-tip="${esc(r.label)} · ${esc(p.name)}: ${num(p.v, 1)}"/>`; acc += p.v; });
+    if (r.total != null) g += `<text x="${x(acc) + 5}" y="${yy + 12}" font-size="11.5" font-weight="700" fill="${HEX.navy}">${num(r.total, 1)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${g}</svg>`;
+}
+
+/* scatter: x = NPV/투자비, y = 종합점수, r ~ 투자비 */
+function scatter(pts) {
+  const W = 1080, H = 340, L = 50, R = 16, T = 14, Bm = 38;
+  if (!pts.length) return '<div class="empty">평가 가능 설비가 없습니다</div>';
+  let xl = Math.min(0, ...pts.map((p) => p.x)), xh = Math.max(0, ...pts.map((p) => p.x));
+  const pad = (xh - xl) * 0.12 || 0.5; xl -= pad; xh += pad;
+  const X = (v) => L + (v - xl) / (xh - xl) * (W - L - R), Y = (v) => T + (100 - v) / 100 * (H - T - Bm);
+  const cmax = Math.max(...pts.map((p) => p.capex || 0), 1);
+  let g = `<rect x="${X(0)}" y="${T}" width="${X(xh) - X(0)}" height="${Y(50) - T}" fill="#ECFDF3" opacity=".6"/>`;
+  g += `<text x="${X(xh) - 6}" y="${T + 14}" text-anchor="end" font-size="10.5" fill="${HEX.pos}" font-weight="600">경제성 + 종합점수 높음</text>`;
+  [0, 25, 50, 75, 100].forEach((t) => { g += `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="${HEX.rule}"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="10.5" fill="${HEX.muted}">${t}</text>`; });
+  ticks(xl, xh, 5).forEach((t) => { g += `<text x="${X(t)}" y="${H - Bm + 15}" text-anchor="middle" font-size="10.5" fill="${HEX.muted}">${num(t, 2)}</text>`; });
+  g += `<line x1="${X(0)}" x2="${X(0)}" y1="${T}" y2="${H - Bm}" stroke="#98A2B3" stroke-dasharray="4 3"/>`;
+  g += `<text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="${HEX.muted}">NPV ÷ 투자비 (0 오른쪽 = 현행 유지보다 유리)</text>`;
+  g += `<text x="12" y="${(T + H - Bm) / 2}" font-size="11" fill="${HEX.muted}" text-anchor="middle" transform="rotate(-90 12 ${(T + H - Bm) / 2})">종합점수</text>`;
+  pts.forEach((p) => {
+    const r = 6 + 16 * Math.sqrt((p.capex || 0) / cmax), on = p.id === selected;
+    g += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${r}" fill="${p.x > 0 ? HEX.pos : HEX.c1}" fill-opacity="${on ? .85 : .45}" stroke="${on ? HEX.navy : "#fff"}" stroke-width="${on ? 2.2 : 1.2}" data-sel="${p.id}" style="cursor:pointer" data-tip="#${p.rank} ${esc(p.name)} · NPV/투자비 ${num(p.x, 2)} · 종합 ${num(p.y, 1)} · 투자비 ${num(p.capex)} ${U}"/>`;
+    g += `<text x="${X(p.x)}" y="${Y(p.y) + 4}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff" pointer-events="none">${p.rank}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${g}</svg>`;
+}
+
+/* ---------------------------------------------------------- small helpers */
+const card = (title, body, right) => `<div class="card"><h2><span class="dot"></span>${title}${right ? `<span class="r">${right}</span>` : ""}</h2>${body}</div>`;
+const kpi = (l, v, d) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d || "&nbsp;"}</div></div>`;
+function table(cols, rows, opt = {}) {
+  if (!rows.length) return `<div class="empty">${opt.empty || "데이터가 없습니다"}</div>`;
+  return '<div class="tw"><table><thead><tr>' + cols.map((c) => `<th class="${c.n ? "n" : ""}">${c.h}</th>`).join("") + "</tr></thead><tbody>" +
+    rows.map((r) => `<tr class="${opt.click ? "click" : ""} ${opt.click && r.id === selected ? "sel" : ""}" ${opt.click ? `data-sel="${r.id}"` : ""}>` +
+      cols.map((c) => `<td class="${c.n ? "n" : ""} ${c.cls ? c.cls(r) : ""}">${c.f(r)}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>";
+}
+const lifePill = (s) => s ? `<span class="pill ${/초과/.test(s) ? "red" : /임박/.test(s) ? "amber" : "green"}">${esc(s)}</span>` : '<span class="mut">판단불가</span>';
+const statusPill = (s) => `<span class="pill ${s === READY ? "green" : /입력/.test(s) ? "red" : "amber"}">${esc(s)}</span>`;
+const recoPill = (s) => `<span class="pill ${s === "승인" ? "green" : s === "반려" ? "red" : s === "보류" ? "amber" : s === "대체됨" ? "" : "blue"}">${esc(s)}</span>`;
+const projPill = (s) => `<span class="pill ${s === "On Track" || s === "Completed" ? "green" : s === "Delayed" || s === "Over Budget" ? "red" : s === "At Risk" ? "amber" : ""}">${esc(s || "—")}</span>`;
+const W_KEYS = ["economics", "energy", "stability", "urgency"];
+const W_COL = {economics: HEX.c1, energy: HEX.c5, stability: HEX.c3, urgency: HEX.c4};
+const WL = D.policy.weight_labels || {};
+
+/* ---------------------------------------------------------- panes */
+const PANES = [
+  {id: "overview", t: "포트폴리오 개요", f: overview},
+  {id: "priority", t: "투자 우선순위 (E03)", f: priority},
+  {id: "life", t: "설비 생애주기", f: lifecycle},
+  {id: "budget", t: "예산 최적화 (E04)", f: budget},
+  {id: "approval", t: "승인 현황", f: approvals},
+];
+let cur = (location.hash || "").slice(1); if (!PANES.some((p) => p.id === cur)) cur = "priority";
+
+function overview() {
+  const s = P.summary;
+  let h = "";
+  if (s) h += '<div class="kpis">' +
+    kpi("총 투자비 (CAPEX)", eok(s.total_capex), `${P.projects.length}개 투자사업`) +
+    kpi("승인 예산", eok(s.approved_budget), "승인된 사업 합계") +
+    kpi("집행 실적", eok(s.actual_expenditure), s.approved_budget ? `승인 예산의 ${pct(s.actual_expenditure / s.approved_budget * 100)}` : "") +
+    kpi("예상 최종 비용 차이", `<span class="${tone(-s.budget_variance)}">${signed(s.budget_variance)}</span>`, `${U} · 계약 있는 ${s.forecast_count}건 기준`) +
+    kpi("진행 중 사업", num(s.active_projects) + "건", s.avg_progress == null ? "" : `평균 공정률 ${pct(s.avg_progress)}`) +
+    kpi("중대 리스크", num(s.critical_risks) + "건", "위험점수 15 이상") +
+    kpi(`연간 에너지비 (${s.energy_year || "—"})`, eok(s.annual_energy_cost), "전기 · LNG · 용수") + "</div>";
+  else h += '<div class="banner warn">등록된 투자사업이 없습니다.</div>';
+  const years = [...new Set(P.energy.map((e) => e.year))].sort();
+  const sum = (y, k) => P.energy.filter((e) => e.year === y).reduce((a, e) => a + (e[k] || 0), 0);
+  const eChart = columns({labels: years.map(String), stacked: true, unit: U, ylabel: U,
+    series: [{name: "전기", values: years.map((y) => sum(y, "electricity_cost"))}, {name: "LNG", values: years.map((y) => sum(y, "lng_cost"))}, {name: "용수", values: years.map((y) => sum(y, "water_cost"))}]});
+  const pr = P.projects.filter((p) => !na(p.approved_budget) || !na(p.capex_total));
+  const pChart = columns({labels: pr.map((p) => p.name), cut: 12, unit: U, ylabel: U,
+    series: [{name: "CAPEX", values: pr.map((p) => p.capex_total)}, {name: "승인 예산", values: pr.map((p) => p.approved_budget)}, {name: "집행 실적", values: pr.map((p) => p.actual_expenditure)}]});
+  h += '<div class="row2">' + card("사업별 투자비 · 예산 · 집행", pChart, U) + card("연도별 에너지 비용", eChart, `전체 사업장 · ${U}`) + "</div>";
+  h += card("투자사업 현황", table([
+    {h: "사업", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}</div>`},
+    {h: "단계", f: (r) => esc(r.review_status)}, {h: "상태", f: (r) => projPill(r.status)},
+    {h: "CAPEX", n: 1, f: (r) => num(r.capex_total)}, {h: "승인 예산", n: 1, f: (r) => num(r.approved_budget)},
+    {h: "예상 최종", n: 1, f: (r) => num(r.forecast_final_cost)}, {h: "예산 차이", n: 1, cls: (r) => tone(-(r.budget_variance || 0)), f: (r) => signed(r.budget_variance)},
+    {h: "공정률 (계획/실적)", n: 1, f: (r) => `${pct(r.planned_progress, 0)} / ${pct(r.actual_progress, 0)}`},
+  ], P.projects), U);
+  h += card("주요 리스크", table([
+    {h: "점수", n: 1, f: (r) => `<b class="${r.score >= 15 ? "neg" : ""}">${num(r.score)}</b>`}, {h: "등급", f: (r) => esc(r.level)},
+    {h: "리스크", f: (r) => esc(r.title)}, {h: "구분", f: (r) => esc(r.category)}, {h: "사업", f: (r) => esc(r.project_name)}, {h: "상태", f: (r) => esc(r.status)},
+  ], P.risks.slice(0, 8)), `상위 ${Math.min(8, P.risks.length)}건`);
+  return h;
+}
+
+function priority() {
+  const ranked = A.filter((r) => r.rank != null), wait = A.filter((r) => r.rank == null);
+  let h = "";
+  if (D.policy.economics_full_ratio == null) h += '<div class="banner warn"><b>경제성 만점 기준값이 미설정</b>이라 모든 설비가 분석 대기입니다. FIC Settings › Investment Policy 에서 설정한 뒤 다시 내보내세요.</div>';
+  const best = ranked[0];
+  h += '<div class="kpis">' +
+    kpi("평가 가능 설비", `${D.analysis.ready_count} / ${D.analysis.total_count}`, "점수·순위 산정 대상") +
+    kpi("1순위", best ? esc(short(best.name, 12)) : "—", best ? `종합 ${num(best.total, 1)}점 · ${esc(best.best || "")}` : "") +
+    kpi("NPV > 0 설비", num(ranked.filter((r) => r.npv > 0).length) + "개", "현행 유지 대비 이익") +
+    kpi("순위 설비 투자비 합계", num(ranked.reduce((a, r) => a + (r.capex || 0), 0)), U) +
+    kpi("1년차 에너지 절감 합계", num(ranked.reduce((a, r) => a + (r.energy_saving_y1 || 0), 0), 1), U) + "</div>";
+  const pts = ranked.filter((r) => !na(r.npv) && r.capex).map((r) => ({id: r.id, rank: r.rank, name: r.name, x: r.npv / r.capex, y: r.total, capex: r.capex}));
+  h += card("투자 판단 맵", scatter(pts) + '<div class="legend"><span><i style="background:' + HEX.pos + '"></i>NPV &gt; 0</span><span><i style="background:' + HEX.c1 + '"></i>NPV ≤ 0</span><span>원 크기 = 투자비 · 숫자 = 순위 · 클릭하면 오른쪽에 상세</span></div>', `최적 교체 대안 기준 · ${esc(D.basis.label)}`);
+  const w = D.policy.weights || {};
+  const rows = ranked.map((r) => ({id: r.id, label: `${r.rank}. ${r.name}`, total: r.total,
+    parts: W_KEYS.map((k) => ({name: `${WL[k] || k} (${num((r.scores || {})[k], 0)}점 × ${w[k]}%)`, v: ((r.scores || {})[k] || 0) * (w[k] || 0) / 100, color: W_COL[k]}))}));
+  h += '<div class="row2">' + card("종합점수 구성", hbars({rows, max: 100, width: 520, left: 140}) +
+      '<div class="legend">' + W_KEYS.map((k) => `<span><i style="background:${W_COL[k]}"></i>${esc(WL[k] || k)} ${w[k]}%</span>`).join("") + "</div>", "가중 점수 합계 = 종합점수") +
+    card("최적 대안 NPV (현행 유지 대비)", columns({labels: ranked.map((r) => `${r.rank}. ${r.name}`), cut: 9, unit: U, values: true, ylabel: U, width: 520,
+      series: [{name: "NPV (기준)", values: ranked.map((r) => r.npv), colorFn: (v) => v > 0 ? HEX.pos : HEX.neg}]}), `${D.basis.assumptions ? D.basis.assumptions.analysis_years + "년" : ""} · ${U}`) + "</div>";
+  h += card("투자 우선순위", table([
+    {h: "순위", n: 1, f: (r) => `<b>${r.rank}</b>`},
+    {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}</div>`},
+    {h: "종합", n: 1, f: (r) => `<b>${num(r.total, 1)}</b>`},
+    {h: "최적 대안", cls: () => "nw", f: (r) => esc(r.best || "—")},
+    {h: "투자비", n: 1, f: (r) => num(r.capex)},
+    {h: "NPV", n: 1, cls: (r) => tone(r.npv), f: (r) => signed(r.npv)},
+    {h: "IRR", n: 1, f: (r) => pct(r.irr_pct)},
+    {h: "회수기간", n: 1, f: (r) => na(r.simple_payback) ? "—" : num(r.simple_payback, 1) + "년"},
+    {h: "고장·정지 비용", n: 1, f: (r) => r.failure && r.failure.applied ? num(r.failure.annual, 1) + "/년" : '<span class="mut">미반영</span>'},
+    {h: "내용연수", cls: () => "nw", f: (r) => lifePill(r.life_state)},
+    {h: "판단", f: (r) => `<span class="mut">${esc(r.verdict)}</span>`},
+  ], ranked, {click: true, empty: "순위에 들어간 설비가 없습니다"}), `${U} · 행을 누르면 오른쪽에 상세`);
+  if (wait.length) h += card("평가 전 설비", table([
+    {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}</div>`},
+    {h: "상태", f: (r) => statusPill(r.status)}, {h: "필요한 데이터", f: (r) => esc((r.missing || []).join(", ") || "—")},
+    {h: "데이터 충분도", f: (r) => esc(r.sufficiency)}, {h: "내용연수", f: (r) => lifePill(r.life_state)},
+  ], wait, {click: true}), "순위에 넣지 않음");
+  return h;
+}
+
+function lifecycle() {
+  const cnt = (s) => AS.filter((a) => a.life_state === s).length;
+  const states = ["내용연수 초과", "내용연수 임박", "정상"];
+  let h = '<div class="kpis">' + kpi("관리 설비", num(AS.length) + "개", "설비 대장") +
+    states.map((s) => kpi(s, `<span class="${s === "정상" ? "" : s.includes("초과") ? "neg" : ""}">${num(cnt(s))}개</span>`, "")).join("") +
+    kpi("판단불가", num(AS.filter((a) => !a.life_state).length) + "개", "설치연도·내용연수 미입력") +
+    kpi("교체 예정 비용 합계", num(AS.reduce((a, x) => a + (x.cost || 0), 0)), U) + "</div>";
+  const rows = AS.filter((a) => !na(a.age) && !na(a.design_life_years));
+  const W = 1080, rh = 30, L = 170, R = 80, T = 10, H = T + rows.length * rh + 24;
+  const max = niceMax(Math.max(1, ...rows.map((a) => Math.max(a.age, a.design_life_years))) * 1.05);
+  const X = (v) => L + v / max * (W - L - R);
+  let g = "";
+  ticks(0, max, 5).forEach((t) => g += `<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - 22}" stroke="${HEX.rule}"/><text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="${HEX.muted}">${num(t)}년</text>`);
+  rows.forEach((a, i) => {
+    const y = T + i * rh + 6, col = /초과/.test(a.life_state) ? HEX.neg : /임박/.test(a.life_state) ? HEX.warn : HEX.c1;
+    g += `<text x="${L - 8}" y="${y + 12}" text-anchor="end" font-size="11.5" fill="${HEX.navy}" ${byId[a.id] ? `data-sel="${a.id}" style="cursor:pointer"` : ""}>${esc(short(a.name, 15))}<title>${esc(a.name)}</title></text>`;
+    g += `<rect x="${L}" y="${y + 2}" width="${X(a.design_life_years) - L}" height="12" fill="#EEF2F7" rx="2"/>`;
+    g += `<rect x="${L}" y="${y + 4}" width="${Math.max(1, X(a.age) - L)}" height="8" fill="${col}" rx="2" data-tip="${esc(a.name)} · 사용 ${a.age}년 / 내용연수 ${a.design_life_years}년 · 잔존 ${a.remaining_life}년"/>`;
+    g += `<line x1="${X(a.design_life_years)}" x2="${X(a.design_life_years)}" y1="${y}" y2="${y + 16}" stroke="${HEX.navy}" stroke-width="2"/>`;
+    g += `<text x="${Math.max(X(a.age), X(a.design_life_years)) + 6}" y="${y + 12}" font-size="11" fill="${col}" font-weight="600">${a.remaining_life < 0 ? a.remaining_life + "년" : "잔존 " + a.remaining_life + "년"}</text>`;
+  });
+  h += card("사용연수 vs 내용연수", rows.length ? `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="legend"><span><i style="background:${HEX.neg}"></i>초과</span><span><i style="background:${HEX.warn}"></i>임박 (잔존 ≤ 내용연수 20%)</span><span><i style="background:${HEX.c1}"></i>정상</span><span>세로선 = 내용연수</span></div>` : '<div class="empty">설치연도·내용연수가 입력된 설비가 없습니다</div>', `기준 연도 ${M.current_year}`);
+  h += card("설비 대장 · 교체 계획", table([
+    {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.type_name || "")} · ${esc(r.site_name || "")}</div>`},
+    {h: "설치", n: 1, f: (r) => na(r.install_year) ? "—" : r.install_year}, {h: "사용/내용연수", n: 1, f: (r) => `${na(r.age) ? "—" : r.age} / ${na(r.design_life_years) ? "—" : r.design_life_years}`},
+    {h: "판정", f: (r) => lifePill(r.life_state)}, {h: "상태점수", n: 1, f: (r) => num(r.condition_score)}, {h: "위험도", f: (r) => esc(r.risk_level || "—")},
+    {h: "대응 전략", f: (r) => esc(r.strategy || "—")}, {h: "계획 연도", n: 1, f: (r) => na(r.plan_year) ? "—" : r.plan_year},
+    {h: "예상 비용", n: 1, f: (r) => num(r.cost)}, {h: "계획 상태", f: (r) => esc(r.plan_status || "—")},
+  ], AS.map((a) => ({...a, id: a.id})), {click: true}), U);
+  return h;
+}
+
+function budget() {
+  const c = B.comparison;
+  if (!c) return `<div class="banner warn"><b>예산 최적화 비교 없음</b> — ${esc(B.reason || "")}</div>` + card("안내", '<div class="empty">연간 예산을 설정하면 우선순위 순 배분과 NPV 최대 조합을 비교해 보여줍니다.</div>');
+  const name = (id) => (byId[id] || {}).name || ("#" + id);
+  const p = c.priority, o = c.optimal;
+  let h = '<div class="kpis">' + kpi("연간 예산", num(c.budget), U) + kpi("후보 설비", num(c.items.length) + "개", "평가 가능 설비") +
+    kpi("① 우선순위 순 · NPV 합계", `<span class="${tone(p.npv)}">${signed(p.npv)}</span>`, `${p.count}개 · 투자비 ${num(p.capex)}`) +
+    kpi("② 최적 조합 · NPV 합계", `<span class="${tone(o.npv)}">${signed(o.npv)}</span>`, `${o.count}개 · 투자비 ${num(o.capex)}`) +
+    kpi("NPV 차이 (② − ①)", `<span class="${tone(o.npv - p.npv)}">${signed(o.npv - p.npv)}</span>`, U) + "</div>";
+  const metrics = [["선정 설비 수", "count", 0], ["총투자비", "capex", 0], ["예산 잔액", "remaining", 0], ["NPV 합계 (기준)", "npv", 0], ["NPV 합계 (비관)", "npv_pess", 0], ["NPV 합계 (낙관)", "npv_opt", 0], ["1년차 에너지 절감", "saving_y1", 1], ["점수 합계", "score_sum", 1]];
+  h += '<div class="row2">' + card("방식별 비교", columns({labels: ["총투자비", "예산 잔액", "NPV (기준)", "NPV (비관)", "NPV (낙관)"], unit: U, values: true, width: 520,
+    series: [{name: "① 우선순위 순", values: [p.capex, p.remaining, p.npv, p.npv_pess, p.npv_opt], color: HEX.c4}, {name: "② 최적 조합", values: [o.capex, o.remaining, o.npv, o.npv_pess, o.npv_opt], color: HEX.c1}]}), U) +
+    card("비교 표", table([{h: "항목", f: (r) => r[0]}, {h: "① 우선순위 순", n: 1, f: (r) => num(p[r[1]], r[2])}, {h: "② 최적 조합", n: 1, f: (r) => num(o[r[1]], r[2])}, {h: "차이", n: 1, cls: (r) => /npv/.test(r[1]) ? tone(o[r[1]] - p[r[1]]) : "", f: (r) => signed(o[r[1]] - p[r[1]], r[2])}], metrics)) + "</div>";
+  const inP = new Set(p.ids), inO = new Set(o.ids);
+  h += card("설비별 선정 결과", table([
+    {h: "순위", n: 1, f: (r) => r.rank}, {h: "설비", f: (r) => `<b>${esc(r.name)}</b>`}, {h: "최적 대안", cls: () => "nw", f: (r) => esc(r.best || "—")},
+    {h: "투자비", n: 1, f: (r) => num(r.capex)}, {h: "NPV", n: 1, cls: (r) => tone(r.npv), f: (r) => signed(r.npv)},
+    {h: "① 우선순위 순", f: (r) => inP.has(r.id) ? '<span class="pill blue">선정</span>' : '<span class="mut">—</span>'},
+    {h: "② 최적 조합", f: (r) => inO.has(r.id) ? '<span class="pill green">선정</span>' : (r.npv <= 0 ? '<span class="mut">NPV ≤ 0 제외</span>' : '<span class="mut">—</span>')},
+  ], c.items.slice().sort((a, b) => a.rank - b.rank), {click: true}), `추가 ${c.added.map(name).join(", ") || "없음"} · 제외 ${c.removed.map(name).join(", ") || "없음"}`);
+  const notes = [...new Set([...(c.constraints || []), p.reason, o.reason, o.rounding_note].filter(Boolean))];
+  if (c.excluded.length) notes.push("후보 제외: " + c.excluded.map((x) => `${x.name} (${x.reason})`).join(", "));
+  h += card("제약 조건 · 계산 기준", `<ul class="notes">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`);
+  return h;
+}
+
+function approvals() {
+  const R = AP.recommendations, Hs = AP.history;
+  const st = AP.statuses.length ? AP.statuses : [...new Set(R.map((r) => r.status))];
+  let h = '<div class="kpis">' + st.map((s) => kpi(s, num(R.filter((r) => r.status === s).length) + "건", "")).join("") + "</div>";
+  const flow = ["제안", "검토중", "승인"];
+  h += card("승인 흐름", `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${flow.map((s, i) => `<div class="kpi" style="min-width:120px;text-align:center"><div class="l">${s}</div><div class="v">${num(R.filter((r) => r.status === s).length)}</div></div>${i < flow.length - 1 ? '<span class="mut">→</span>' : ""}`).join("")}<span class="mut" style="margin-left:8px">반려 ${R.filter((r) => r.status === "반려").length} · 보류 ${R.filter((r) => r.status === "보류").length} · 대체됨 ${R.filter((r) => r.status === "대체됨").length}</span></div>`, "제안 → 검토중 → 승인 / 반려 / 보류");
+  h += card("AI 제안 · 승인 대기함", table([
+    {h: "#", n: 1, f: (r) => r.id}, {h: "제안", f: (r) => `<b>${esc(r.title || "")}</b><div class="mut">${esc(r.equipment || "")}</div>`},
+    {h: "상태", f: (r) => recoPill(r.status)}, {h: "점수", n: 1, f: (r) => num(r.score, 1)}, {h: "대안", f: (r) => esc(r.best || "—")},
+    {h: "투자비", n: 1, f: (r) => num(r.capex)}, {h: "NPV", n: 1, cls: (r) => tone(r.npv), f: (r) => signed(r.npv)},
+    {h: "결정자", f: (r) => esc(r.decided_by || "—")}, {h: "결정일", f: (r) => esc((r.decided_at || "").slice(0, 10) || "—")}, {h: "생성", f: (r) => esc((r.created_at || "").slice(0, 10))},
+  ], R, {empty: "저장된 AI 제안이 없습니다 — FIC AI Investment Analyst 에서 '제안으로 저장'"}), U);
+  h += card("결정 이력", table([
+    {h: "일시", f: (r) => esc((r.created_at || "").slice(0, 16))}, {h: "제안", n: 1, f: (r) => "#" + r.recommendation_id}, {h: "설비", f: (r) => esc(r.equipment || "—")},
+    {h: "변경", f: (r) => `${recoPill(r.from_status)} → ${recoPill(r.to_status)}`}, {h: "결정자", f: (r) => esc(r.decided_by || "—")},
+    {h: "예산 연도", n: 1, f: (r) => na(r.budget_year) ? "—" : r.budget_year}, {h: "교체계획 처리", f: (r) => esc(r.plan_action || "—")}, {h: "메모", f: (r) => esc(r.note || "")},
+  ], Hs, {empty: "결정 이력이 없습니다"}), "수정·삭제 없는 기록");
+  return h;
+}
+
+/* ---------------------------------------------------------- side panel */
+const SIDES = [{id: "basis", t: "기준 · 정책"}, {id: "detail", t: "설비 상세"}, {id: "data", t: "데이터 · 주의"}];
+let side = "basis";
+
+function sideBasis() {
+  const a = D.basis.assumptions || {}, p = D.policy, w = p.weights || {};
+  let h = `<div class="mini"><div><div class="l">분석기간 · 할인율</div><div class="v">${a.analysis_years || "—"}년 · ${rate(a.discount_rate)}</div></div><div><div class="l">연간 예산</div><div class="v">${na(p.annual_budget) ? '<span class="neg">미설정</span>' : num(p.annual_budget)}</div></div></div>`;
+  h += card(`공통 경제성 기준 <span class="pill">${D.basis.version ? "v" + D.basis.version : "기본값"}</span>`, `<dl class="kv">
+    <dt>분석기간</dt><dd>${a.analysis_years}년</dd><dt>할인율</dt><dd>${rate(a.discount_rate)}</dd><dt>물가상승률</dt><dd>${rate(a.inflation_rate)}</dd>
+    <dt>에너지 가격 상승률</dt><dd>${rate(a.energy_escalation)}</dd><dt>시나리오 (비관/기준/낙관)</dt><dd>${Object.values(D.basis.scenarios || {}).map((v) => rate(v)).join(" / ")}</dd>
+    <dt>유지관리비 상승률</dt><dd>${rate(a.maintenance_escalation)}</dd><dt>기준</dt><dd>${a.basis === "nominal" ? "명목" : "실질"}</dd></dl>`, esc(D.basis.source || ""));
+  h += card(`투자 정책 <span class="pill">${p.version ? "v" + p.version : "기본값"}</span>`,
+    `<div class="wbar">${W_KEYS.map((k) => `<span style="width:${w[k]}%;background:${W_COL[k]}" data-tip="${esc(WL[k] || k)} ${w[k]}%"></span>`).join("")}</div>
+     <div class="legend">${W_KEYS.map((k) => `<span><i style="background:${W_COL[k]}"></i>${esc(WL[k] || k)} ${w[k]}</span>`).join("")}</div>
+     <dl class="kv" style="margin-top:8px"><dt>경제성 만점 기준값 (NPV÷투자비)</dt><dd>${na(p.economics_full_ratio) ? '<span class="neg">미설정</span>' : num(p.economics_full_ratio, 2)}</dd>
+     <dt>고효율 교체 개선률 (기본)</dt><dd>${rate(p.efficiency_gain, 0)}</dd><dt>고장비 반영 최소 이력</dt><dd>${(p.assumptions || {}).failure_cost_min_years ?? "—"}년</dd>
+     <dt>연 고장 횟수 만점</dt><dd>${(p.assumptions || {}).failure_per_year_full_score ?? "—"}회</dd></dl>`, esc(p.source || ""));
+  h += card("점수 산정 방식", `<ul class="notes"><li>경제성 = 100 × min((NPV ÷ 투자비) ÷ 만점 기준값, 1), NPV ≤ 0 → 0점</li><li>에너지 절감 = 평가 설비 간 최소-최대 환산</li><li>운영 안정성 = 상태점수 · 연 고장 횟수</li><li>긴급성 = 내용연수 규칙 (법규 점검 데이터 미반영)</li><li>종합 = 세부 점수 × 정책 가중치</li></ul>`);
+  return h;
+}
+
+function sideDetail() {
+  const r = byId[selected];
+  if (!r) return card("설비 상세", '<div class="empty">투자 우선순위 표나 판단 맵에서 설비를 선택하세요</div>');
+  let h = `<div class="banner"><b>${r.rank ? r.rank + "순위 · " : ""}${esc(r.name)}</b><br>${esc(r.verdict || "")}</div>`;
+  h += `<div class="mini"><div><div class="l">종합점수</div><div class="v">${r.total == null ? "—" : num(r.total, 1)}</div></div><div><div class="l">최적 대안 NPV</div><div class="v ${tone(r.npv)}">${signed(r.npv)}</div></div>
+    <div><div class="l">투자비</div><div class="v">${num(r.capex)}</div></div><div><div class="l">IRR · 회수기간</div><div class="v">${pct(r.irr_pct)} · ${na(r.simple_payback) ? "—" : num(r.simple_payback, 1) + "년"}</div></div></div>`;
+  h += card("설비 정보", `<dl class="kv"><dt>사업장</dt><dd>${esc(r.site_name || "—")}</dd><dt>종류</dt><dd>${esc(r.type_name || "—")}</dd><dt>평가 상태</dt><dd>${statusPill(r.status)}</dd>
+    <dt>내용연수 판정</dt><dd>${lifePill(r.life_state)}</dd><dt>사용 / 내용연수</dt><dd>${na(r.age) ? "—" : r.age} / ${na(r.design_life) ? "—" : r.design_life}년</dd>
+    <dt>상태점수</dt><dd>${num(r.condition)}</dd><dt>연 고장 횟수</dt><dd>${num(r.failures_per_year, 1)}</dd><dt>데이터 충분도</dt><dd>${esc(r.sufficiency || "—")}</dd></dl>`);
+  if (r.scores) {
+    const w = D.policy.weights || {};
+    h += card("세부 점수", hbars({width: 380, left: 118, max: 100, rows: W_KEYS.map((k) => ({label: (WL[k] || k).replace("법규 및 교체 ", "").replace(" 평가", "").replace(" 효과", ""), total: r.scores[k], parts: [{name: `가중치 ${w[k]}%`, v: r.scores[k] || 0, color: W_COL[k]}]}))}));
+  }
+  const alts = r.alternatives || {}, names = Object.keys(alts);
+  if (names.length) {
+    h += card("대안 비교 (LCC 엔진)", table([
+      {h: "대안", f: (x) => `${x.n === r.best ? "<b>" : ""}${esc(x.n)}${x.n === r.best ? " ★</b>" : ""}`},
+      {h: "NPV", n: 1, cls: (x) => tone(x.npv), f: (x) => signed(x.npv)}, {h: "IRR", n: 1, f: (x) => pct(x.irr_pct)},
+      {h: "LCC", n: 1, f: (x) => num(x.lcc)}, {h: "연 에너지비", n: 1, f: (x) => num(x.annual_energy_cost)},
+    ], names.map((n) => ({n, ...alts[n]}))), U);
+    const sc = r.scenarios || {};
+    if (Object.keys(sc).length) h += card("에너지 가격 시나리오 NPV", columns({labels: Object.keys(sc), width: 360, height: 180, values: true, unit: U, series: [{name: "NPV", values: Object.values(sc), colorFn: (v) => v > 0 ? HEX.pos : HEX.neg}]}), esc(r.best || ""));
+  }
+  const notes = [...(r.notes || []), r.gain_detail, r.failure ? `고장·정지 비용: ${r.failure.applied ? num(r.failure.annual, 1) + U + "/년 반영 — " : "미반영 — "}${r.failure.reason || ""}` : null, ...(r.skipped || []).map((s) => typeof s === "string" ? s : JSON.stringify(s))].filter(Boolean);
+  if ((r.missing || []).length) notes.unshift("필요한 데이터: " + r.missing.join(", "));
+  h += card("근거 · 가정", `<ul class="notes">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`);
+  return h;
+}
+
+function sideData() {
+  const cnt = (s) => A.filter((r) => r.status === s).length;
+  const sts = [...new Set(A.map((r) => r.status))];
+  let h = card("평가 상태", `<dl class="kv">${sts.map((s) => `<dt>${statusPill(s)}</dt><dd>${cnt(s)}개</dd>`).join("")}</dl>`);
+  h += card("이 파일에 대해", `<dl class="kv"><dt>생성</dt><dd>${esc(M.generated_at)}</dd><dt>기준 연도</dt><dd>${M.current_year}</dd><dt>금액 단위</dt><dd>${esc(U)} (${esc(M.currency)})</dd>
+    <dt>사업장 · 사업</dt><dd>${P.sites.length} · ${P.projects.length}</dd><dt>설비</dt><dd>${AS.length}</dd></dl>
+    <ul class="notes"><li>FIC에서 내보낸 시점의 결과를 담은 읽기 전용 파일입니다. 값을 바꾸려면 FIC에서 수정한 뒤 다시 내보내세요.</li>
+    <li>모든 숫자는 FIC 계산 엔진(LCC · E03 · E04) 결과 그대로이며, 이 파일에서 새로 계산하거나 추정하지 않습니다.</li>
+    <li>인터넷 연결 없이 열립니다.</li></ul>`);
+  if (M.note) h += `<div class="banner warn">${esc(M.note)}</div>`;
+  h += card("한계 · 미완성", `<ul class="notes"><li>현행 유지 대안의 고장·정지 비용은 실측 이력 ${(D.policy.assumptions || {}).failure_cost_min_years ?? 3}개 연도 이상일 때만 반영</li><li>고효율 교체 투자비는 견적이 없으면 동일 사양 교체비로 가정</li><li>법규 점검 데이터 미반영 (긴급성 = 내용연수만) — 추가 검증 필요</li><li>ESCO · 생산량 보정 · M&amp;V — 미완성</li></ul>`);
+  h += `<div class="mut" style="font-size:11px">${esc(M.disclaimer)}</div>`;
+  return h;
+}
+
+/* ---------------------------------------------------------- render */
+function chips() {
+  const p = D.policy, ch = [`<span class="chip">생성 ${esc(M.generated_at)}</span>`,
+    `<span class="chip blue">경제성 기준 ${D.basis.version ? "v" + D.basis.version : "기본값"} · ${D.basis.assumptions.analysis_years}년 · ${rate(D.basis.assumptions.discount_rate)}</span>`,
+    `<span class="chip blue">투자 정책 ${p.version ? "v" + p.version : "기본값"}</span>`,
+    `<span class="chip ${D.analysis.ready_count ? "green" : "amber"}">평가 가능 ${D.analysis.ready_count}/${D.analysis.total_count}</span>`];
+  if ([...P.sites, ...P.projects].some((x) => /\[DEMO\]/.test(x.name || "")) || A.some((r) => /\[DEMO\]/.test(r.site_name || ""))) ch.push('<span class="chip amber">DEMO 데이터 포함</span>');
+  if (M.note) ch.push(`<span class="chip red" title="${esc(M.note)}">예시 값 포함</span>`);
+  return ch.join("");
+}
+function render() {
+  $("#tabs").innerHTML = PANES.map((p, i) => `<button class="tab ${p.id === cur ? "on" : ""}" data-tab="${p.id}"><span class="n">${"①②③④⑤"[i]}</span>${p.t}</button>`).join("");
+  $("#main").innerHTML = PANES.map((p) => `<section class="pane ${p.id === cur ? "on" : ""}" id="p-${p.id}"><h2 class="ptitle">${p.t}</h2>${p.f()}</section>`).join("");
+  renderSide();
+}
+function renderSide() {
+  $("#seg").innerHTML = SIDES.map((s) => `<button class="${s.id === side ? "on" : ""}" data-side="${s.id}">${s.t}</button>`).join("");
+  const f = {basis: sideBasis, detail: sideDetail, data: sideData};
+  $("#side").innerHTML = SIDES.map((s) => `<div class="sidepane" style="display:${s.id === side ? "grid" : "none"};gap:10px">${f[s.id]()}</div>`).join("");
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-tab]"), s = e.target.closest("[data-side]"), sel = e.target.closest("[data-sel]");
+  if (t) { cur = t.dataset.tab; history.replaceState(null, "", "#" + cur); render(); scrollTo({top: 0}); }
+  else if (s) { side = s.dataset.side; renderSide(); }
+  else if (sel) { const id = Number(sel.dataset.sel); if (byId[id]) { selected = id; side = "detail"; render(); } }
+});
+$("#st").textContent = `${M.subtitle} · 기준 연도 ${M.current_year} · 금액 단위 ${U}`;
+$("#chips").innerHTML = chips();
+$("#foot").textContent = `${M.title} · ${M.generated_at} 내보냄 · ${M.disclaimer}`;
+render();
+})();
+</script>
+</body>
+</html>

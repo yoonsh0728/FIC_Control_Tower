@@ -21,6 +21,20 @@ PERIODS = {"Last 12 Months": 12, "Last 6 Months": 6, "Last 3 Months": 3, "All Pe
 period = t2.selectbox("기간", list(PERIODS), label_visibility="collapsed", key="dash_period")
 page_header("Dashboard", "전체 사업장의 투자비·사업 진행·설비 상태를 한눈에 봅니다", "Module 01", ko="종합 현황")
 
+# ---------------------------------------------------------------- single-file HTML export (read-only snapshot)
+with st.expander("Export HTML Dashboard (HTML 대시보드 내보내기)", icon=":material/download:"):
+    st.caption("현재 결과(포트폴리오 · 투자 우선순위 · 설비 생애주기 · 예산 최적화 · 승인 현황)를 HTML 파일 하나로 저장합니다. "
+               "더블클릭이나 Teams/SharePoint에서 바로 열리고, 인터넷·FIC 실행 없이 볼 수 있습니다. 계산은 FIC 엔진 결과 그대로입니다.")
+    if st.button("HTML 만들기 (Generate)", key="dash_html_make"):
+        from datetime import datetime as _dt
+        from services import html_dashboard as _hd
+        with st.spinner("결과를 모으는 중…"):
+            st.session_state["_dash_html"] = _hd.render(_hd.build()).encode("utf-8")
+            st.session_state["_dash_html_name"] = f"FIC_Dashboard_{_dt.now():%Y%m%d_%H%M}.html"
+    if st.session_state.get("_dash_html"):
+        st.download_button("HTML 다운로드 (Download)", st.session_state["_dash_html"], st.session_state["_dash_html_name"],
+                           mime="text/html", key="dash_html_dl", type="primary")
+
 if q:
     res = dd.search(q)
     with st.container(key="card_search"):
