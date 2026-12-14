@@ -107,6 +107,7 @@ with tab_list:
                 "year": "연도", "electricity_cost": "전력", "lng_cost": "LNG", "water_cost": "용수"}), hide_index=True,
                          column_config=numfmt({"연도": st.column_config.NumberColumn(format="%d")}))
         section("Engineering Summary", "Engineering Review 연동")
+        from services import asset_rules as ar
         from services import utility_calculator as uc
         ur, eq = db.list_utility_reviews(int(sid)), db.list_equipment(int(sid))
         stat = []
@@ -134,8 +135,12 @@ with tab_list:
             rows = []
             for x in eq.itertuples():
                 nn = lambda v: None if v is None or (isinstance(v, float) and v != v) else v
-                a = uc.equipment_assessment(nn(x.existing_capacity), nn(x.required_capacity), nn(x.install_year),
+                bad_year = ar.future_install(nn(x.install_year), yr)     # stored before the input rule: not used
+                a = uc.equipment_assessment(nn(x.existing_capacity), nn(x.required_capacity),
+                                            None if bad_year else nn(x.install_year),
                                             nn(x.design_life_years), nn(x.condition_score), None, None, yr)
+                if bad_year:
+                    a["need"] = ar.INSTALL_YEAR_ISSUE
                 tone = "late" if a["need"] == "교체·증설 필요" else "risk" if a["need"] == "교체 계획 수립" else "ok" if a["need"] == "유지" else "hold"
                 rows.append(f'<div class="list-row"><div class="m">{x.name} <span class="d">· {x.type_name}</span></div>'
                             f'<div class="r"><span class="pill {tone}">{a["need"]}</span></div></div>')

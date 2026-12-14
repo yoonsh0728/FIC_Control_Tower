@@ -514,6 +514,73 @@ CREATE TABLE IF NOT EXISTS investment_decisions (           -- Phase 7-5d 제안
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS data_imports (                   -- Phase 8-1 실제 데이터 가져오기 이력 (append-only)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    filename TEXT NOT NULL,
+    file_sha256 TEXT,
+    sheets_json TEXT,                              -- 시트별 행 수
+    created INTEGER NOT NULL DEFAULT 0,            -- 신규 반영
+    updated INTEGER NOT NULL DEFAULT 0,            -- 변경 반영 (확인 후)
+    unchanged INTEGER NOT NULL DEFAULT 0,          -- 기존과 같음
+    skipped_changes INTEGER NOT NULL DEFAULT 0,    -- 변경 확인 안 해서 건너뜀
+    errors INTEGER NOT NULL DEFAULT 0,             -- 오류 행 (건너뜀)
+    failed INTEGER NOT NULL DEFAULT 0,             -- 반영 중 실패
+    details_json TEXT,                             -- 오류·실패 행 목록
+    actor TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS expert_assessments (             -- Phase 8-3 담당자 독립 평가 (append-only, 수정 = 새 행)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL REFERENCES equipment_systems(id) ON DELETE CASCADE,
+    assessor TEXT NOT NULL,
+    assessed_on TEXT NOT NULL,                     -- YYYY-MM-DD
+    data_kind TEXT NOT NULL CHECK (data_kind IN ('실제', '가상')),   -- 가상 = 가상 평가자 (DEMO 설비만)
+    need TEXT NOT NULL,                            -- 지금 필요 / 3년 안 / 필요 없음
+    priority TEXT,                                 -- 상 / 중 / 하
+    alternative TEXT,                              -- 현행 유지 / 동일 사양 교체 / 고효율 교체 / 기타
+    basis TEXT,                                    -- 주된 근거
+    memo TEXT,
+    generator TEXT,                                -- 가상 평가 생성 규칙·시드 (실제는 NULL)
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS judgment_reviews (               -- Phase 8-3 AI 판단과 다른 평가의 사유 기록
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    assessment_id INTEGER NOT NULL REFERENCES expert_assessments(id) ON DELETE CASCADE,
+    equipment_id INTEGER NOT NULL REFERENCES equipment_systems(id) ON DELETE CASCADE,
+    data_kind TEXT NOT NULL CHECK (data_kind IN ('실제', '가상')),
+    topic TEXT NOT NULL,                           -- 교체 필요 여부 / 우선순위 등급 / 추천 대안
+    ai_value TEXT,
+    assessor_value TEXT,
+    reason TEXT NOT NULL,                          -- 데이터 오류 / 데이터 부족 / AI 규칙이 모르는 사정 / 평가자 판단 재검토
+    memo TEXT,
+    ai_snapshot_json TEXT,                         -- 기록 시점의 AI 판단 (규칙이 바뀌어도 당시 비교 재현)
+    reviewer TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS backtest_cases (                -- Phase 8-4 예측 vs 실적 (과거 사례 역검증)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_name TEXT NOT NULL,
+    data_kind TEXT NOT NULL CHECK (data_kind IN ('실제', '가상', '공개 사례')),
+    equipment_id INTEGER REFERENCES equipment_systems(id) ON DELETE SET NULL,
+    equipment_label TEXT,                          -- 설비 종류·설명 (설비 대장에 없는 공개 사례)
+    source_url TEXT,                               -- 공개 사례 출처 (필수)
+    source_note TEXT,                              -- 출처에 적힌 그대로의 수치·쪽
+    checked_on TEXT,                               -- 출처 확인일
+    currency TEXT NOT NULL DEFAULT '백만원',        -- 사례 금액 단위 (공개 사례는 원문 통화)
+    baseline_date TEXT,                            -- 기준 시점 (투자 결정일) — 이후 데이터는 예측에 쓰지 않음
+    basis_applied TEXT,                            -- 당시 기준 / 현재 기준
+    inputs_json TEXT,                              -- 투자 전 입력
+    prediction_json TEXT,                          -- FIC 예측 스냅샷 (생성 시 고정, 다시 계산하지 않음)
+    actual_capex REAL,
+    actual_energy_saving REAL,                     -- 투자 후 연간 에너지비 절감 실적 (보정 전)
+    actual_failure_after REAL,                     -- 투자 후 연간 고장·정지 비용 실적
+    actual_value TEXT,                             -- 투자 후 평가: 가치 있었음 / 가치 없었음
+    actual_note TEXT,
+    generator TEXT,                                -- 가상 사례 생성 규칙·시드
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS audit_log (                       -- 변경 이력 (append-only)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     table_name TEXT NOT NULL,

@@ -17,7 +17,7 @@ ORDER = ["industries", "facility_types", "cost_categories", "equipment_types", "
          "lcc_alternatives", "contracts", "change_orders", "milestones", "decisions", "om_costs", "replacement_plans",
          "fx_rates", "app_settings", "economic_basis", "asset_events", "asset_readings", "investment_policies",
          "investment_outcomes", "ai_runs", "ai_recommendations", "audit_log", "equipment_efficiency",
-         "investment_decisions"]
+         "investment_decisions", "data_imports", "expert_assessments", "judgment_reviews", "backtest_cases"]
 
 
 def export(out_dir: Path, path=None) -> list[Path]:

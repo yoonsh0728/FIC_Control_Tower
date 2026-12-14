@@ -129,7 +129,13 @@ POLICY_DEFAULTS = dict(name="기본 정책 (2026-12-14 결정)", annual_budget=N
                        weights={"economics": 40, "energy": 25, "stability": 20, "urgency": 15},
                        assumptions={"efficiency_gain": 0.10,           # 고효율 교체 시 에너지 사용량 감소율 (효율 데이터 없을 때)
                                     "failure_per_year_full_score": 2,   # 연 2회 고장 → 운영 안정성 필요도 100점
-                                    # Phase 7-5 D1: 경제성 점수 = 100 × min((NPV/투자비) / 이 값, 1). 사용자 결정 전 → None (점수·순위 없음)
+                                    # Phase 7-5 D1: 경제성 점수 = 100 × min((NPV/투자비) / 이 값, 1). 회사 투자수익성 기준 확인 전 → None (점수·순위 없음)
                                     "economics_full_ratio": None,
                                     # Phase 7-5 D5: 실측 고장 이력이 이 연도 수 이상일 때만 현행 유지 대안에 고장·정지 비용 반영
                                     "failure_cost_min_years": 3})
+
+# ------------------------------------------------------------------ Phase 8-2: validation thresholds (not yet decided)
+# Proposed only after real data has been seen (design 2026-12-14, P6). None → '기준 미설정', nothing is judged.
+VALIDATION_DEFAULTS = {"yoy_change_pct": None,     # 전년 대비 변화율이 이 값(%) 이상이면 '급변'으로 표시
+                       "min_ready_pct": None}      # 데이터가 갖춰진 설비 비율이 이 값(%) 이상이면 '검증 시작 가능'
+

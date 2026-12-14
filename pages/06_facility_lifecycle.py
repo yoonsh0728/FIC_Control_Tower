@@ -16,6 +16,7 @@ from components.sidebar import card_header, global_filter, page_header, section,
 from database import db
 from services import lifecycle_calculator as lc
 from services import lifecycle_service as ls
+from components.data_issues import install_year_warning
 
 C = config
 setup_page("Facility Lifecycle")
@@ -49,6 +50,8 @@ if sites.empty:
     st.stop()
 sids = sites.id.tolist()
 A = ls.assets(sids, CY)
+if len(A):
+    install_year_warning(A[A.install_year_error].name)
 E = ls.energy(sids)
 OM = db.list_om_costs()
 OM = OM[OM.site_id.isin(sids)]

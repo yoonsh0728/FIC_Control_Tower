@@ -184,10 +184,11 @@ def test_menu_labels_final_names(app):
     assert [label for _, label, _ in NAV] == ["Dashboard (종합 현황)", "Facility Intelligence (시설 현황)",
                                              "Investment Planning (투자 계획)", "Engineering Review (기술 검토)",
                                              "Project Management (사업 관리)", "Facility Lifecycle (설비·운영 관리)",
-                                             "AI Investment Analyst (AI 투자분석)", "Settings (공통 설정)"]
+                                             "AI Investment Analyst (AI 투자분석)", "Settings (공통 설정)",
+                                             "Validation (판단 검증)"]
     at = run("pages/02_facility_portfolio.py")
     labels = [e.proto.label for e in at.sidebar.get("page_link")]
-    assert labels[:8] == [label for _, label, _ in NAV]
+    assert labels[:9] == [label for _, label, _ in NAV]
     assert "Facility Portfolio" not in " ".join(m.value for m in at.markdown)
     assert any("Facility Intelligence" in m.value for m in at.markdown)      # page title
 
@@ -344,3 +345,106 @@ def test_ai_analyst_approval_inbox_links_plan(app):
     h = dc.history(path=app)
     assert len(h) == 1 and h.to_status.iloc[0] == "승인"
     assert h.plan_action.iloc[0] in (dc.PLAN_CREATED, dc.PLAN_UPDATED, dc.PLAN_SAME, dc.PLAN_PROTECTED)
+
+
+def test_settings_data_import_tab_renders(app):
+    """Phase 8-1: Settings has the Data Import tab with the template download (file upload is covered in the browser check)."""
+    at = run("pages/08_settings.py")
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("Data Import" in t.label for t in at.tabs)
+    body = " ".join(m.body for m in at.markdown)
+    assert "신규 / 같음 / 변경 / 오류" in body
+
+
+def test_validation_page_real_only_empty_state(app):
+    """Phase 8-2: the Validation page counts real data only; with DEMO data only it says so and stops."""
+    at = run("pages/09_validation.py")
+    assert any("실제 설비 데이터(is_demo = 0)가 없습니다" in i.value for i in at.info)
+    assert [t.label for t in at.tabs] == ["Data Quality (데이터 품질·충분도)", "Staff vs AI (담당자 판단 비교)",
+                                      "Backtest (예측 vs 실적)"]
+
+
+def test_validation_page_with_demo_and_real_data(app):
+    s = db.list_sites(path=app).iloc[0]
+    t = db.list_lookup("equipment_types", app).iloc[0]
+    eid = db.upsert_equipment(dict(site_id=int(s.id), type_id=int(t.id), name="실제 설비 UI", capacity_unit="RT",
+                                   install_year=2010, design_life_years=20), path=app)
+    db.execute("UPDATE equipment_systems SET install_year=2099 WHERE id=?", (eid,), app)   # stored before the input rule
+    at = run("pages/09_validation.py")
+    assert {t.label for t in at.tabs} >= {"Completeness (입력률)", "Measured Share (실측 비율)", "History (이력 기간)",
+                                          "Anomalies (이상값)", "Readiness (판단 가능 비율)"}
+    assert any("기준 미설정" in m.value for m in at.markdown)
+    assert any("급변 기준" in i.value for i in at.info)
+    at.toggle(key="val_demo").set_value(True).run()
+    assert not at.exception
+    assert any("DEMO 데이터가 포함" in w.value for w in at.warning)
+
+
+@pytest.mark.parametrize("page", [None, "pages/02_facility_portfolio.py", "pages/03_investment_planning.py",
+                                  "pages/04_engineering_review.py", "pages/06_facility_lifecycle.py",
+                                  "pages/07_ai_investment_analyst.py", "pages/09_validation.py"])
+def test_pages_survive_stored_future_install_year(app, page):
+    """Data stored before the input rule (or restored from a backup) with an install year after this year must not
+    stop any screen; the affected rows are flagged and the Validation menu lists them (decision 2026-12-14, A)."""
+    from datetime import date
+    s = db.list_sites(path=app).iloc[0]
+    t = db.list_lookup("equipment_types", app).iloc[0]
+    eid = db.upsert_equipment(dict(site_id=int(s.id), type_id=int(t.id), name="미래연도 UI", capacity_unit="RT",
+                                   install_year=2010, design_life_years=20), path=app)
+    db.execute("UPDATE equipment_systems SET install_year=? WHERE id=?", (date.today().year + 2, eid), app)
+    at = run(page)
+    if page in ("pages/06_facility_lifecycle.py", "pages/07_ai_investment_analyst.py", "pages/09_validation.py"):
+        assert any("설치연도" in w.value and "Validation" in w.value for w in at.warning)
+
+
+def test_lifecycle_change_log_with_insert_and_update(app):
+    """Change log (Asset History) with an INSERT row (no 'before') next to an UPDATE row: missing JSON comes back as
+    NaN with pandas string columns and must not stop the Facility Lifecycle page."""
+    s = db.list_sites(path=app).iloc[0]
+    t = db.list_lookup("equipment_types", app).iloc[0]
+    d = dict(site_id=int(s.id), type_id=int(t.id), name="이력 확인 설비", capacity_unit="RT", install_year=2010)
+    eid = db.upsert_equipment(d, path=app)
+    db.upsert_equipment(dict(d, condition_score=4), equip_id=eid, path=app)
+    run("pages/06_facility_lifecycle.py")
+
+
+def test_validation_staff_vs_ai_blind_and_virtual(app):
+    """Phase 8-3: the entry form shows no AI value; comparison only when opened; virtual results carry the warning."""
+    at = run("pages/09_validation.py")
+    at.radio(key="val_kind").set_value("가상").run()
+    assert not at.exception
+    at.button(key="val_gen").click().run()
+    assert not at.exception
+    assert any("가상 평가" in s.value and "만들었습니다" in s.value for s in at.success)
+    body = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
+    for ai_word in ("Lifecycle Risk", "AI 투자 순위", "NPV"):
+        assert ai_word not in body                       # blind: nothing from the AI before the comparison is opened
+    at.toggle(key="val_show_가상").set_value(True).run()
+    assert not at.exception
+    assert any("실제 예측 정확도가 아닙니다" in w.value for w in at.warning)
+    assert any("산정 불가" in c.value for c in at.caption)
+    at.radio(key="val_kind").set_value("실제").run()
+    at.toggle(key="val_show_실제").set_value(True).run()
+    assert any("'실제' 평가가 아직 없습니다" in i.value for i in at.info)
+
+
+def test_validation_backtest_kinds_separate(app):
+    """Phase 8-4: backtest tab — virtual and public cases carry their warning and are summarised separately."""
+    at = run("pages/09_validation.py")
+    assert not at.exception
+    assert "Backtest (예측 vs 실적)" in {t.label for t in at.tabs}
+    at.radio(key="bt_kind").set_value("가상").run()
+    assert any("실제 예측 정확도를 뜻하지 않습니다" in w.value for w in at.warning)
+    at.button(key="bt_gen").click().run()
+    assert not at.exception
+    assert any("가상 사례" in s.value and "만들었습니다" in s.value for s in at.success)
+    assert any(m.label == "사례 수" and int(m.value) > 0 for m in at.metric)
+    at.radio(key="bt_kind").set_value("공개 사례").run()
+    at.button(key="bt_pub").click().run()
+    assert not at.exception
+    assert any("공개 사례 2건" in s.value for s in at.success)
+    assert any(m.label == "사례 수" and int(m.value) == 2 for m in at.metric)   # virtual cases not mixed in
+    assert any("FIC의 예측 정확도를 뜻하지 않습니다" in i.value for i in at.info)
+    at.radio(key="bt_kind").set_value("실제").run()
+    assert any("등록된 사례가 없습니다" in i.value for i in at.info)
+    assert any("승인된 AI 제안이 없습니다" in i.value for i in at.info)

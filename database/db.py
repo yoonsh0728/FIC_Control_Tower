@@ -6,6 +6,7 @@ never deletes or overwrites user data.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -653,8 +654,10 @@ def upsert_equipment(data: dict, equip_id: int | None = None, path=None) -> int:
     y = d.get("install_year")
     if y not in (None, ""):
         y = int(y)
-        if not 1950 <= y <= 2100:
-            raise ValidationError("'설치연도' 는 1950~2100 범위여야 합니다.")
+        cy = _dt.date.today().year
+        if not 1950 <= y <= cy:
+            raise ValidationError(f"'설치연도' 는 1950~{cy}년 범위여야 합니다 (입력값 {y}). "
+                                  "현재 연도보다 늦은 설치연도는 저장할 수 없습니다.")
     d["install_year"] = y or None
     life = d.get("design_life_years")
     d["design_life_years"] = int(life) if life not in (None, "", 0) else None
@@ -1496,6 +1499,185 @@ def set_recommendation_status(reco_id: int, status: str, decided_by: str | None 
     execute("UPDATE ai_recommendations SET status=?, decided_by=?, decided_at=?, decision_note=? WHERE id=?",
             (status, decided_by, _dt.now().isoformat(timespec="seconds") if status in ("승인", "반려", "보류") else None,
              note, reco_id), path)
+
+
+# =========================================================== Phase 8-1: data import log (append-only)
+def add_data_import(data: dict, path=None) -> int:
+    keys = ["filename", "file_sha256", "sheets_json", "created", "updated", "unchanged", "skipped_changes", "errors",
+            "failed", "details_json", "actor"]
+    d = dict(data)
+    d["filename"] = _req(d.get("filename"), "파일명")
+    for k in ("sheets_json", "details_json"):
+        if isinstance(d.get(k), (dict, list)):
+            d[k] = _js(d[k])
+    return execute(f"INSERT INTO data_imports({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",
+                   [d.get(k) for k in keys], path)
+
+
+def list_data_imports(path=None) -> pd.DataFrame:
+    return query_df("SELECT * FROM data_imports ORDER BY id DESC", path=path)
+
+
+# =========================================================== Phase 8-3: staff assessments vs AI
+DATA_KINDS_ASSESS = ["실제", "가상"]
+NEED_OPTIONS = ["지금 필요", "3년 안", "필요 없음"]
+PRIORITY_OPTIONS = ["상", "중", "하"]
+ALT_OPTIONS = ["현행 유지", "동일 사양 교체", "고효율 교체", "기타"]
+REVIEW_REASONS = ["데이터 오류", "데이터 부족", "AI 규칙이 모르는 사정 (법규·생산 계획 등)", "평가자 판단 재검토"]
+
+
+def add_expert_assessment(data: dict, path=None) -> int:
+    """Append-only: a revision is a new row. 가상 only on DEMO assets, 실제 only on real assets (is_demo = 0)."""
+    d = dict(data)
+    kind = d.get("data_kind")
+    if kind not in DATA_KINDS_ASSESS:
+        raise ValidationError("'구분' 은 실제 / 가상 중 하나여야 합니다.")
+    eid = d.get("equipment_id")
+    if not eid:
+        raise ValidationError("'설비' 를 선택해야 합니다.")
+    with get_conn(path) as conn:
+        r = conn.execute("SELECT is_demo FROM equipment_systems WHERE id=?", (int(eid),)).fetchone()
+    if r is None:
+        raise ValidationError("설비를 찾을 수 없습니다.")
+    if kind == "가상" and int(r[0]) != 1:
+        raise ValidationError("가상 평가는 DEMO 설비에만 기록할 수 있습니다 (실제 설비와 섞이지 않도록).")
+    if kind == "실제" and int(r[0]) != 0:
+        raise ValidationError("실제 평가는 실제 설비(DEMO 아님)에만 기록할 수 있습니다.")
+    d["assessor"] = _req(d.get("assessor"), "평가자")
+    d["assessed_on"] = _date(d.get("assessed_on"), "평가일")
+    if not d["assessed_on"]:
+        raise ValidationError("'평가일' 은(는) 필수 입력입니다.")
+    if d.get("need") not in NEED_OPTIONS:
+        raise ValidationError("'교체 필요 여부' 는 " + " / ".join(NEED_OPTIONS) + " 중 하나여야 합니다.")
+    for f, opts, lab in (("priority", PRIORITY_OPTIONS, "우선순위 등급"), ("alternative", ALT_OPTIONS, "추천 대안")):
+        if d.get(f) in (None, ""):
+            d[f] = None
+        elif d[f] not in opts:
+            raise ValidationError(f"'{lab}' 는 " + " / ".join(opts) + " 중 하나여야 합니다.")
+    keys = ["equipment_id", "assessor", "assessed_on", "data_kind", "need", "priority", "alternative", "basis", "memo",
+            "generator"]
+    d["equipment_id"] = int(eid)
+    return execute(f"INSERT INTO expert_assessments({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",
+                   [d.get(k) for k in keys], path)
+
+
+def list_expert_assessments(data_kind: str | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT a.*, e.name AS equipment_name, e.is_demo, s.name AS site_name FROM expert_assessments a
+             JOIN equipment_systems e ON e.id=a.equipment_id JOIN sites s ON s.id=e.site_id"""
+    prm = []
+    if data_kind:
+        sql += " WHERE a.data_kind=?"
+        prm.append(data_kind)
+    return query_df(sql + " ORDER BY a.id", prm, path)
+
+
+def delete_virtual_assessments(path=None) -> int:
+    """Removes only 가상 rows (and their reviews); real assessments are never deleted here."""
+    n = len(query_df("SELECT id FROM expert_assessments WHERE data_kind=?", ["가상"], path))
+    execute("DELETE FROM judgment_reviews WHERE data_kind=?", ["가상"], path)          # recorded in audit_log
+    execute("DELETE FROM expert_assessments WHERE data_kind=?", ["가상"], path)
+    return n
+
+
+def add_judgment_review(data: dict, path=None) -> int:
+    d = dict(data)
+    if d.get("reason") not in REVIEW_REASONS:
+        raise ValidationError("'사유' 는 " + " / ".join(REVIEW_REASONS) + " 중 하나여야 합니다.")
+    if d.get("data_kind") not in DATA_KINDS_ASSESS:
+        raise ValidationError("'구분' 은 실제 / 가상 중 하나여야 합니다.")
+    d["topic"] = _req(d.get("topic"), "비교 항목")
+    if isinstance(d.get("ai_snapshot_json"), (dict, list)):
+        d["ai_snapshot_json"] = _js(d["ai_snapshot_json"])
+    keys = ["assessment_id", "equipment_id", "data_kind", "topic", "ai_value", "assessor_value", "reason", "memo",
+            "ai_snapshot_json", "reviewer"]
+    return execute(f"INSERT INTO judgment_reviews({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",
+                   [d.get(k) for k in keys], path)
+
+
+def list_judgment_reviews(data_kind: str | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT * FROM judgment_reviews"
+    prm = []
+    if data_kind:
+        sql += " WHERE data_kind=?"
+        prm.append(data_kind)
+    return query_df(sql + " ORDER BY id", prm, path)
+
+
+# =========================================================== Phase 8-4: backtest cases (predicted vs actual)
+BACKTEST_KINDS = ["실제", "가상", "공개 사례"]
+BACKTEST_VALUES = ["가치 있었음", "가치 없었음"]
+BACKTEST_BASIS = ["당시 기준", "현재 기준"]
+_BT_ACTUAL = ["actual_capex", "actual_energy_saving", "actual_failure_after", "actual_value", "actual_note"]
+
+
+def _bt_actuals(d: dict) -> dict:
+    out = {}
+    for k, lab in (("actual_capex", "실제 투자비"), ("actual_failure_after", "투자 후 고장 비용")):
+        if k in d:
+            out[k] = _nonneg(d.get(k), lab)
+    if "actual_energy_saving" in d:                 # may be negative (energy cost rose after the investment)
+        v = d.get("actual_energy_saving")
+        try:
+            out["actual_energy_saving"] = None if v in (None, "") or (isinstance(v, float) and v != v) else float(v)
+        except (TypeError, ValueError):
+            raise ValidationError("'에너지 절감 실적' 은(는) 숫자여야 합니다.")
+    if "actual_value" in d:
+        v = d.get("actual_value")
+        if v in (None, ""):
+            out["actual_value"] = None
+        elif v not in BACKTEST_VALUES:
+            raise ValidationError("'투자 후 평가' 는 " + " / ".join(BACKTEST_VALUES) + " 중 하나여야 합니다.")
+        else:
+            out["actual_value"] = v
+    if "actual_note" in d:
+        out["actual_note"] = d.get("actual_note")
+    return out
+
+
+def add_backtest_case(data: dict, path=None) -> int:
+    d = dict(data)
+    if d.get("data_kind") not in BACKTEST_KINDS:
+        raise ValidationError("'구분' 은 " + " / ".join(BACKTEST_KINDS) + " 중 하나여야 합니다.")
+    d["case_name"] = _req(d.get("case_name"), "사례명")
+    if d["data_kind"] == "공개 사례" and not (d.get("source_url") or "").startswith("http"):
+        raise ValidationError("공개 사례는 출처 URL이 필요합니다.")
+    d["baseline_date"] = _date(d.get("baseline_date"), "기준 시점")
+    d["checked_on"] = _date(d.get("checked_on"), "출처 확인일")
+    if d.get("basis_applied") not in (None, *BACKTEST_BASIS):
+        raise ValidationError("'적용 기준' 은 당시 기준 / 현재 기준 중 하나여야 합니다.")
+    for k in ("inputs_json", "prediction_json"):
+        if isinstance(d.get(k), (dict, list)):
+            d[k] = _js(d[k])
+    d.update(_bt_actuals(d))
+    d["currency"] = d.get("currency") or "백만원"
+    keys = ["case_name", "data_kind", "equipment_id", "equipment_label", "source_url", "source_note", "checked_on",
+            "currency", "baseline_date", "basis_applied", "inputs_json", "prediction_json", *_BT_ACTUAL, "generator"]
+    return execute(f"INSERT INTO backtest_cases({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",
+                   [d.get(k) for k in keys], path)
+
+
+def update_backtest_actuals(case_id: int, data: dict, path=None) -> None:
+    """Only the actual (투자 후) fields change; the prediction snapshot is never recomputed."""
+    a = _bt_actuals({k: v for k, v in data.items() if k in _BT_ACTUAL})
+    if not a:
+        return
+    sets = ", ".join(f"{k}=?" for k in a) + ", updated_at=CURRENT_TIMESTAMP"
+    execute(f"UPDATE backtest_cases SET {sets} WHERE id=?", [*a.values(), int(case_id)], path)
+
+
+def list_backtest_cases(data_kind: str | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT * FROM backtest_cases"
+    prm = []
+    if data_kind:
+        sql += " WHERE data_kind=?"
+        prm.append(data_kind)
+    return query_df(sql + " ORDER BY id", prm, path)
+
+
+def delete_virtual_backtests(path=None) -> int:
+    n = len(query_df("SELECT id FROM backtest_cases WHERE data_kind=?", ["가상"], path))
+    execute("DELETE FROM backtest_cases WHERE data_kind=?", ["가상"], path)
+    return n
 
 
 # =========================================================== Phase 7-5d: decision history (append-only)
