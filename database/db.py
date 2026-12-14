@@ -1518,6 +1518,91 @@ def list_data_imports(path=None) -> pd.DataFrame:
     return query_df("SELECT * FROM data_imports ORDER BY id DESC", path=path)
 
 
+# =========================================================== Phase 8-3: staff assessments vs AI
+DATA_KINDS_ASSESS = ["실제", "가상"]
+NEED_OPTIONS = ["지금 필요", "3년 안", "필요 없음"]
+PRIORITY_OPTIONS = ["상", "중", "하"]
+ALT_OPTIONS = ["현행 유지", "동일 사양 교체", "고효율 교체", "기타"]
+REVIEW_REASONS = ["데이터 오류", "데이터 부족", "AI 규칙이 모르는 사정 (법규·생산 계획 등)", "평가자 판단 재검토"]
+
+
+def add_expert_assessment(data: dict, path=None) -> int:
+    """Append-only: a revision is a new row. 가상 only on DEMO assets, 실제 only on real assets (is_demo = 0)."""
+    d = dict(data)
+    kind = d.get("data_kind")
+    if kind not in DATA_KINDS_ASSESS:
+        raise ValidationError("'구분' 은 실제 / 가상 중 하나여야 합니다.")
+    eid = d.get("equipment_id")
+    if not eid:
+        raise ValidationError("'설비' 를 선택해야 합니다.")
+    with get_conn(path) as conn:
+        r = conn.execute("SELECT is_demo FROM equipment_systems WHERE id=?", (int(eid),)).fetchone()
+    if r is None:
+        raise ValidationError("설비를 찾을 수 없습니다.")
+    if kind == "가상" and int(r[0]) != 1:
+        raise ValidationError("가상 평가는 DEMO 설비에만 기록할 수 있습니다 (실제 설비와 섞이지 않도록).")
+    if kind == "실제" and int(r[0]) != 0:
+        raise ValidationError("실제 평가는 실제 설비(DEMO 아님)에만 기록할 수 있습니다.")
+    d["assessor"] = _req(d.get("assessor"), "평가자")
+    d["assessed_on"] = _date(d.get("assessed_on"), "평가일")
+    if not d["assessed_on"]:
+        raise ValidationError("'평가일' 은(는) 필수 입력입니다.")
+    if d.get("need") not in NEED_OPTIONS:
+        raise ValidationError("'교체 필요 여부' 는 " + " / ".join(NEED_OPTIONS) + " 중 하나여야 합니다.")
+    for f, opts, lab in (("priority", PRIORITY_OPTIONS, "우선순위 등급"), ("alternative", ALT_OPTIONS, "추천 대안")):
+        if d.get(f) in (None, ""):
+            d[f] = None
+        elif d[f] not in opts:
+            raise ValidationError(f"'{lab}' 는 " + " / ".join(opts) + " 중 하나여야 합니다.")
+    keys = ["equipment_id", "assessor", "assessed_on", "data_kind", "need", "priority", "alternative", "basis", "memo",
+            "generator"]
+    d["equipment_id"] = int(eid)
+    return execute(f"INSERT INTO expert_assessments({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",
+                   [d.get(k) for k in keys], path)
+
+
+def list_expert_assessments(data_kind: str | None = None, path=None) -> pd.DataFrame:
+    sql = """SELECT a.*, e.name AS equipment_name, e.is_demo, s.name AS site_name FROM expert_assessments a
+             JOIN equipment_systems e ON e.id=a.equipment_id JOIN sites s ON s.id=e.site_id"""
+    prm = []
+    if data_kind:
+        sql += " WHERE a.data_kind=?"
+        prm.append(data_kind)
+    return query_df(sql + " ORDER BY a.id", prm, path)
+
+
+def delete_virtual_assessments(path=None) -> int:
+    """Removes only 가상 rows (and their reviews); real assessments are never deleted here."""
+    n = len(query_df("SELECT id FROM expert_assessments WHERE data_kind=?", ["가상"], path))
+    execute("DELETE FROM judgment_reviews WHERE data_kind=?", ["가상"], path)          # recorded in audit_log
+    execute("DELETE FROM expert_assessments WHERE data_kind=?", ["가상"], path)
+    return n
+
+
+def add_judgment_review(data: dict, path=None) -> int:
+    d = dict(data)
+    if d.get("reason") not in REVIEW_REASONS:
+        raise ValidationError("'사유' 는 " + " / ".join(REVIEW_REASONS) + " 중 하나여야 합니다.")
+    if d.get("data_kind") not in DATA_KINDS_ASSESS:
+        raise ValidationError("'구분' 은 실제 / 가상 중 하나여야 합니다.")
+    d["topic"] = _req(d.get("topic"), "비교 항목")
+    if isinstance(d.get("ai_snapshot_json"), (dict, list)):
+        d["ai_snapshot_json"] = _js(d["ai_snapshot_json"])
+    keys = ["assessment_id", "equipment_id", "data_kind", "topic", "ai_value", "assessor_value", "reason", "memo",
+            "ai_snapshot_json", "reviewer"]
+    return execute(f"INSERT INTO judgment_reviews({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",
+                   [d.get(k) for k in keys], path)
+
+
+def list_judgment_reviews(data_kind: str | None = None, path=None) -> pd.DataFrame:
+    sql = "SELECT * FROM judgment_reviews"
+    prm = []
+    if data_kind:
+        sql += " WHERE data_kind=?"
+        prm.append(data_kind)
+    return query_df(sql + " ORDER BY id", prm, path)
+
+
 # =========================================================== Phase 7-5d: decision history (append-only)
 def add_investment_decision(data: dict, path=None) -> int:
     d = dict(data)

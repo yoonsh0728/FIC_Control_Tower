@@ -360,7 +360,7 @@ def test_validation_page_real_only_empty_state(app):
     """Phase 8-2: the Validation page counts real data only; with DEMO data only it says so and stops."""
     at = run("pages/09_validation.py")
     assert any("실제 설비 데이터(is_demo = 0)가 없습니다" in i.value for i in at.info)
-    assert not at.tabs
+    assert [t.label for t in at.tabs] == ["Data Quality (데이터 품질·충분도)", "Staff vs AI (담당자 판단 비교)"]
 
 
 def test_validation_page_with_demo_and_real_data(app):
@@ -370,8 +370,8 @@ def test_validation_page_with_demo_and_real_data(app):
                                    install_year=2010, design_life_years=20), path=app)
     db.execute("UPDATE equipment_systems SET install_year=2099 WHERE id=?", (eid,), app)   # stored before the input rule
     at = run("pages/09_validation.py")
-    assert [t.label for t in at.tabs] == ["Completeness (입력률)", "Measured Share (실측 비율)", "History (이력 기간)",
-                                          "Anomalies (이상값)", "Readiness (판단 가능 비율)"]
+    assert {t.label for t in at.tabs} >= {"Completeness (입력률)", "Measured Share (실측 비율)", "History (이력 기간)",
+                                          "Anomalies (이상값)", "Readiness (판단 가능 비율)"}
     assert any("기준 미설정" in m.value for m in at.markdown)
     assert any("급변 기준" in i.value for i in at.info)
     at.toggle(key="val_demo").set_value(True).run()
@@ -405,3 +405,23 @@ def test_lifecycle_change_log_with_insert_and_update(app):
     eid = db.upsert_equipment(d, path=app)
     db.upsert_equipment(dict(d, condition_score=4), equip_id=eid, path=app)
     run("pages/06_facility_lifecycle.py")
+
+
+def test_validation_staff_vs_ai_blind_and_virtual(app):
+    """Phase 8-3: the entry form shows no AI value; comparison only when opened; virtual results carry the warning."""
+    at = run("pages/09_validation.py")
+    at.radio(key="val_kind").set_value("가상").run()
+    assert not at.exception
+    at.button(key="val_gen").click().run()
+    assert not at.exception
+    assert any("가상 평가" in s.value and "만들었습니다" in s.value for s in at.success)
+    body = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
+    for ai_word in ("Lifecycle Risk", "AI 투자 순위", "NPV"):
+        assert ai_word not in body                       # blind: nothing from the AI before the comparison is opened
+    at.toggle(key="val_show_가상").set_value(True).run()
+    assert not at.exception
+    assert any("실제 예측 정확도가 아닙니다" in w.value for w in at.warning)
+    assert any("산정 불가" in c.value for c in at.caption)
+    at.radio(key="val_kind").set_value("실제").run()
+    at.toggle(key="val_show_실제").set_value(True).run()
+    assert any("'실제' 평가가 아직 없습니다" in i.value for i in at.info)
