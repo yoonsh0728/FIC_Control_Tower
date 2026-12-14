@@ -17,6 +17,7 @@ REPORTS = [
     ("투자사업 요약 (Excel)", "투자사업 목록 · CAPEX 항목", "이 화면 / Investment Management › Projects", "pages/03_investment_planning.py"),
     ("월간 사업 보고서 (Excel)", "원가·EVM·일정·변경·리스크·의사결정", "Project Management › Monthly Report", "pages/05_project_management.py"),
     ("투자 타당성 보고서 (Excel)", "LCC·NPV·IRR·민감도", "Economic Analysis › Results", "pages/10_economic_analysis.py"),
+    ("HTML 결과 대시보드 (단일 파일)", "포트폴리오·우선순위·생애주기·예산·승인·판단 검증", "Dashboard › Export HTML Dashboard", "pages/01_dashboard.py"),
     ("AI 투자분석 근거 (화면)", "우선순위·근거 상세·예산 비교", "AI Investment › Evidence", "pages/07_ai_investment_analyst.py"),
     ("판단 검증 결과 (화면)", "데이터 품질·담당자 비교·Backtest", "Validation", "pages/09_validation.py"),
 ]
@@ -35,5 +36,3 @@ with st.container(key="card_rep_inv"):
     elif st.button("Excel 만들기", key="rep_inv_make", type="primary"):
         p = report_generator.export_investment_summary(project_controls(projects), db.list_capex_items())
         st.download_button("다운로드", p.read_bytes(), file_name=p.name, key="rep_inv_dl")
-st.markdown('<div class="note">HTML 결과 대시보드(단일 파일) 내보내기는 별도 작업으로 준비 중이며, 반영되면 이 화면에 추가됩니다.</div>',
-            unsafe_allow_html=True)

@@ -38,3 +38,8 @@ Row 1: Total Assets, Total Investment, Expected Savings (sum of LCC first-year e
 Investment ROI (shown as "합산 방식 미확정": only per-alternative ROI exists; no portfolio aggregation formula approved).
 Row 2: investment portfolio by type, asset distribution by life state. Row 3: project progress, AI proposals, recent changes.
 The previous dashboard cards follow under "Operations Detail".
+
+## HTML results dashboard (single file)
+`static/dashboard_template.html` uses the same tokens: navy sidebar with the six result sections, white header bar
+(title, basis/policy chips, print), flat 6px cards, tabular numbers. Data, calculations and the snapshot JSON are unchanged
+(`services/html_dashboard.py`). Export: Dashboard › Export HTML Dashboard; listed in Reporting.
