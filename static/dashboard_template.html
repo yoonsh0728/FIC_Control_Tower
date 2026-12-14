@@ -128,6 +128,7 @@ const D = /*__FIC_DATA__*/null;
 "use strict";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const dflt = (v, d) => (v === null || v === undefined ? d : v);
 const na = (v) => v === null || v === undefined || (typeof v === "number" && !isFinite(v));
 const num = (v, d = 0) => na(v) ? "—" : Number(v).toLocaleString("ko-KR", {minimumFractionDigits: d, maximumFractionDigits: d});
 const pct = (v, d = 1) => na(v) ? "—" : num(v, d) + "%";
@@ -263,7 +264,7 @@ const PANES = [
   {id: "approval", t: "승인 현황", f: approvals},
   {id: "valid", t: "판단 검증", f: validation},
 ];
-let cur = (location.hash || "").slice(1); if (!PANES.some((p) => p.id === cur)) cur = "priority";
+let cur = ""; try { cur = (location.hash || "").slice(1); } catch (err) { cur = ""; } if (!PANES.some((p) => p.id === cur)) cur = "priority";
 
 function overview() {
   const s = P.summary;
@@ -460,7 +461,7 @@ function validation() {
   });
   /* 3. backtest */
   const ORDER = {"실제": 0, "공개 사례": 1, "가상": 2};
-  V.backtest.slice().sort((x, y) => (ORDER[x.data_kind] ?? 9) - (ORDER[y.data_kind] ?? 9)).forEach((k) => {
+  V.backtest.slice().sort((x, y) => (x.data_kind in ORDER ? ORDER[x.data_kind] : 9) - (y.data_kind in ORDER ? ORDER[y.data_kind] : 9)).forEach((k) => {
     const sm = k.summary || {};
     let b = virtualNote(k.data_kind);
     if (!k.rows.length) b += '<div class="empty">사례가 없습니다' + (k.data_kind === "실제" ? " — 회사 투자 사례를 FIC Validation › Backtest 에서 같은 양식으로 입력하면 표시됩니다." : ".") + "</div>";
@@ -497,8 +498,8 @@ function sideBasis() {
     `<div class="wbar">${W_KEYS.map((k) => `<span style="width:${w[k]}%;background:${W_COL[k]}" data-tip="${esc(WL[k] || k)} ${w[k]}%"></span>`).join("")}</div>
      <div class="legend">${W_KEYS.map((k) => `<span><i style="background:${W_COL[k]}"></i>${esc(WL[k] || k)} ${w[k]}</span>`).join("")}</div>
      <dl class="kv" style="margin-top:8px"><dt>경제성 만점 기준값 (NPV÷투자비)</dt><dd>${na(p.economics_full_ratio) ? '<span class="neg">미설정</span>' : num(p.economics_full_ratio, 2)}</dd>
-     <dt>고효율 교체 개선률 (기본)</dt><dd>${rate(p.efficiency_gain, 0)}</dd><dt>고장비 반영 최소 이력</dt><dd>${(p.assumptions || {}).failure_cost_min_years ?? "—"}년</dd>
-     <dt>연 고장 횟수 만점</dt><dd>${(p.assumptions || {}).failure_per_year_full_score ?? "—"}회</dd></dl>`, esc(p.source || ""));
+     <dt>고효율 교체 개선률 (기본)</dt><dd>${rate(p.efficiency_gain, 0)}</dd><dt>고장비 반영 최소 이력</dt><dd>${dflt((p.assumptions || {}).failure_cost_min_years, "—")}년</dd>
+     <dt>연 고장 횟수 만점</dt><dd>${dflt((p.assumptions || {}).failure_per_year_full_score, "—")}회</dd></dl>`, esc(p.source || ""));
   h += card("점수 산정 방식", `<ul class="notes"><li>경제성 = 100 × min((NPV ÷ 투자비) ÷ 만점 기준값, 1), NPV ≤ 0 → 0점</li><li>에너지 절감 = 평가 설비 간 최소-최대 환산</li><li>운영 안정성 = 상태점수 · 연 고장 횟수</li><li>긴급성 = 내용연수 규칙 (법규 점검 데이터 미반영)</li><li>종합 = 세부 점수 × 정책 가중치</li></ul>`);
   return h;
 }
@@ -542,7 +543,7 @@ function sideData() {
     <li>모든 숫자는 FIC 계산 엔진(LCC · E03 · E04) 결과 그대로이며, 이 파일에서 새로 계산하거나 추정하지 않습니다.</li>
     <li>인터넷 연결 없이 열립니다.</li></ul>`);
   if (M.note) h += `<div class="banner warn">${esc(M.note)}</div>`;
-  h += card("한계 · 미완성", `<ul class="notes"><li>현행 유지 대안의 고장·정지 비용은 실측 이력 ${(D.policy.assumptions || {}).failure_cost_min_years ?? 3}개 연도 이상일 때만 반영</li><li>고효율 교체 투자비는 견적이 없으면 동일 사양 교체비로 가정</li><li>법규 점검 데이터 미반영 (긴급성 = 내용연수만) — 추가 검증 필요</li><li>ESCO · 생산량 보정 · M&amp;V — 미완성</li></ul>`);
+  h += card("한계 · 미완성", `<ul class="notes"><li>현행 유지 대안의 고장·정지 비용은 실측 이력 ${dflt((D.policy.assumptions || {}).failure_cost_min_years, 3)}개 연도 이상일 때만 반영</li><li>고효율 교체 투자비는 견적이 없으면 동일 사양 교체비로 가정</li><li>법규 점검 데이터 미반영 (긴급성 = 내용연수만) — 추가 검증 필요</li><li>ESCO · 생산량 보정 · M&amp;V — 미완성</li></ul>`);
   h += `<div class="mut" style="font-size:11px">${esc(M.disclaimer)}</div>`;
   return h;
 }
@@ -557,19 +558,26 @@ function chips() {
   if (M.note) ch.push(`<span class="chip red" title="${esc(M.note)}">예시 값 포함</span>`);
   return ch.join("");
 }
+function safe(f) {
+  try { return f(); } catch (err) { return `<div class="banner warn"><b>이 영역을 표시하지 못했습니다.</b> ${esc(err && err.message || err)} — FIC에서 다시 내보내 주세요.</div>`; }
+}
 function render() {
   $("#tabs").innerHTML = PANES.map((p, i) => `<button class="tab ${p.id === cur ? "on" : ""}" data-tab="${p.id}"><span class="n">${"①②③④⑤⑥⑦⑧"[i]}</span>${p.t}</button>`).join("");
-  $("#main").innerHTML = PANES.map((p) => `<section class="pane ${p.id === cur ? "on" : ""}" id="p-${p.id}"><h2 class="ptitle">${p.t}</h2>${p.f()}</section>`).join("");
+  $("#main").innerHTML = PANES.map((p) => `<section class="pane ${p.id === cur ? "on" : ""}" id="p-${p.id}"><h2 class="ptitle">${p.t}</h2>${safe(p.f)}</section>`).join("");
   renderSide();
 }
 function renderSide() {
   $("#seg").innerHTML = SIDES.map((s) => `<button class="${s.id === side ? "on" : ""}" data-side="${s.id}">${s.t}</button>`).join("");
   const f = {basis: sideBasis, detail: sideDetail, data: sideData};
-  $("#side").innerHTML = SIDES.map((s) => `<div class="sidepane" style="display:${s.id === side ? "grid" : "none"};gap:10px">${f[s.id]()}</div>`).join("");
+  $("#side").innerHTML = SIDES.map((s) => `<div class="sidepane" style="display:${s.id === side ? "grid" : "none"};gap:10px">${safe(f[s.id])}</div>`).join("");
 }
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-tab]"), s = e.target.closest("[data-side]"), sel = e.target.closest("[data-sel]");
-  if (t) { cur = t.dataset.tab; history.replaceState(null, "", "#" + cur); render(); scrollTo({top: 0}); }
+  if (t) {
+    cur = t.dataset.tab; render();
+    try { history.replaceState(null, "", "#" + cur); } catch (err) { /* preview windows (sandboxed iframe) block URL changes */ }
+    try { window.scrollTo(0, 0); } catch (err) { /* ignore */ }
+  }
   else if (s) { side = s.dataset.side; renderSide(); }
   else if (sel) { const id = Number(sel.dataset.sel); if (byId[id]) { selected = id; side = "detail"; render(); } }
 });

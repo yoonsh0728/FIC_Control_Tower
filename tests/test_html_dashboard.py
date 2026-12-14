@@ -142,3 +142,11 @@ def test_validation_kinds_stay_separate(dbpath):
     ref = bts.evaluate("가상", path=dbpath)["summary"]
     assert b["가상"]["summary"]["capex"]["bias"] == pytest.approx(ref["capex"]["bias"])
     assert v["quality"]["n_assets"] == 0                     # DEMO is not counted as real data
+
+
+def test_template_runs_in_preview_windows():
+    """Preview panes open the file in a sandboxed iframe: URL changes must be guarded, no newer-only syntax."""
+    t = hd.TEMPLATE.read_text(encoding="utf-8")
+    assert "??" not in t
+    i = t.index("history.replaceState")
+    assert "try {" in t[i - 20:i]
