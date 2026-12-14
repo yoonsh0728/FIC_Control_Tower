@@ -178,7 +178,8 @@ from components.terms import MENU, bi, bi_html, section_title
 ICONS = {"pages/01_dashboard.py": ":material/space_dashboard:", "pages/02_facility_portfolio.py": ":material/apartment:",
          "pages/03_investment_planning.py": ":material/request_quote:", "pages/04_engineering_review.py": ":material/engineering:",
          "pages/05_project_management.py": ":material/assignment:", "pages/06_facility_lifecycle.py": ":material/autorenew:",
-         "pages/07_ai_investment_analyst.py": ":material/insights:", "pages/08_settings.py": ":material/tune:"}
+         "pages/07_ai_investment_analyst.py": ":material/insights:", "pages/08_settings.py": ":material/tune:",
+         "pages/09_validation.py": ":material/fact_check:"}
 NAV = [(path, bi(en, ko), ICONS[path]) for path, en, ko in MENU]
 
 
