@@ -31,10 +31,13 @@ from services import portfolio_metrics as pm
 from services import project_calculator as pc
 from services.ai import analyst as an
 from services.ai import budget_service as bsvc
+from services.validation import backtest_service as btsvc
+from services.validation import judgment_service as jsvc
+from services.validation import quality_service as qsvc
 
 TEMPLATE = config.BASE_DIR / "static" / "dashboard_template.html"
 DATA_MARK = "/*__FIC_DATA__*/null"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 # ---------------------------------------------------------------- JSON helpers
@@ -152,6 +155,28 @@ def _approvals(path, names: dict) -> dict:
     return {"recommendations": out, "history": h, "statuses": list(db.RECO_STATUSES)}
 
 
+def _validation(path, cy, policy) -> dict:
+    """Phase 8 'Validation (판단 검증)' results. Kinds are never merged: 실제 / 가상 (and 공개 사례 for backtests)."""
+    q = qsvc.run(path=path, current_year=cy)                     # real data only (is_demo = 0), as on the screen
+    quality = {"scope": q["scope"], "n_assets": q["n_assets"], "readiness": clean(q["readiness"]),
+               "start": clean(q["start"]), "fields": records(q["fields"]), "thresholds": clean(q["thresholds"]),
+               "anomalies": records(q["anomalies"]), "install_year_errors": q["install_year_errors"],
+               "overview": records(q["overview"], ["name", "site_name", "completeness", "level", "measured_pct",
+                                                   "years", "failure_applied", "status"])}
+    judgment = []
+    for kind in db.DATA_KINDS_ASSESS:
+        c = jsvc.compare(path=path, data_kind=kind, current_year=cy, policy=policy)
+        judgment.append(clean({"data_kind": kind, "virtual": c["virtual"], "n_assessments": c["n_assessments"],
+                               "assessors": c["assessors"], "per_assessor": c["per_assessor"], "between": c["between"],
+                               "rank_status": c["rank_status"], "n_disagreements": len(c["disagreements"]),
+                               "reasons": records(c["reasons"])}))
+    backtest = []
+    for kind in db.BACKTEST_KINDS:
+        e = btsvc.evaluate(kind, path=path)
+        backtest.append(clean({"data_kind": kind, "virtual": e["virtual"], "rows": e["rows"], "summary": e["summary"]}))
+    return {"quality": quality, "judgment": judgment, "backtest": backtest}
+
+
 def build(path=None, current_year: int | None = None, basis: dict | None = None, policy: dict | None = None,
           note: str | None = None) -> dict:
     """Snapshot of current FIC results (JSON-safe dict). basis/policy override the saved ones (e.g. for a what-if
@@ -184,6 +209,7 @@ def build(path=None, current_year: int | None = None, basis: dict | None = None,
         "analysis": {"rows": rows, "ready_count": ready, "total_count": len(rows)},
         "budget": {"comparison": budget, "reason": res["reason"]},
         "approvals": _approvals(path, names),
+        "validation": _validation(path, cy, ana["policy"]),
     }
 
 

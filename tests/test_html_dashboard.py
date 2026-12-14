@@ -26,7 +26,8 @@ def _data(html: str) -> dict:
 
 def _counts(path):
     return {t: len(db.query_df(f"SELECT id FROM {t}", (), path))
-            for t in ("ai_runs", "ai_recommendations", "investment_decisions", "replacement_plans", "audit_log")}
+            for t in ("ai_runs", "ai_recommendations", "investment_decisions", "replacement_plans", "audit_log",
+                      "expert_assessments", "judgment_reviews", "backtest_cases", "data_imports")}
 
 
 def test_empty_db_builds_and_renders(dbpath):
@@ -121,3 +122,23 @@ def test_dashboard_page_export_button(dbpath, monkeypatch):
     assert not at.exception, [e.value for e in at.exception]
     html = at.session_state["_dash_html"].decode("utf-8")
     assert _data(html)["portfolio"]["projects"]
+
+
+def test_validation_kinds_stay_separate(dbpath):
+    from services.validation import backtest_service as bts
+    from services.validation import judgment_service as js
+    seed_data.seed(dbpath)
+    js.generate_virtual(path=dbpath)
+    bts.load_public_cases(path=dbpath)
+    bts.generate_virtual(path=dbpath)
+    v = hd.build(path=dbpath)["validation"]
+    j = {x["data_kind"]: x for x in v["judgment"]}
+    assert j["실제"]["n_assessments"] == 0 and j["가상"]["n_assessments"] > 0 and j["가상"]["virtual"]
+    assert j["가상"]["per_assessor"][0]["priority_rank"]["status"] == js.RANK_UNSET     # 만점 기준값 미설정
+    b = {x["data_kind"]: x for x in v["backtest"]}
+    assert set(b) == {"실제", "가상", "공개 사례"}
+    assert b["실제"]["rows"] == [] and len(b["공개 사례"]["rows"]) == 2 and b["가상"]["rows"]
+    assert all(r["case_name"].startswith("[가상]") for r in b["가상"]["rows"])
+    ref = bts.evaluate("가상", path=dbpath)["summary"]
+    assert b["가상"]["summary"]["capex"]["bias"] == pytest.approx(ref["capex"]["bias"])
+    assert v["quality"]["n_assets"] == 0                     # DEMO is not counted as real data

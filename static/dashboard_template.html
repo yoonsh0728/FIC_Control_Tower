@@ -261,6 +261,7 @@ const PANES = [
   {id: "life", t: "설비 생애주기", f: lifecycle},
   {id: "budget", t: "예산 최적화 (E04)", f: budget},
   {id: "approval", t: "승인 현황", f: approvals},
+  {id: "valid", t: "판단 검증", f: validation},
 ];
 let cur = (location.hash || "").slice(1); if (!PANES.some((p) => p.id === cur)) cur = "priority";
 
@@ -417,6 +418,70 @@ function approvals() {
   return h;
 }
 
+function validation() {
+  const V = D.validation;
+  if (!V) return '<div class="banner warn">이 파일에는 판단 검증 결과가 없습니다 (이전 버전에서 내보냄).</div>';
+  const kindPill = (k) => `<span class="pill ${k === "실제" ? "green" : k === "공개 사례" ? "blue" : "amber"}">${esc(k)}</span>`;
+  const virtualNote = (k) => k === "가상" ? '<div class="banner warn" style="margin-bottom:8px"><b>가상 데이터</b> — 구조 확인용이며 실제 판단 정확도가 아닙니다.</div>'
+    : k === "공개 사례" ? '<div class="banner" style="margin-bottom:8px">공개 자료의 수치만 사용 (출처 표시). 회사 실적이 아닙니다.</div>' : "";
+  let h = '<div class="banner"><b>실제 · 공개 사례 · 가상은 따로 집계하고 합치지 않습니다.</b> 가중치·규칙·경제성 만점 기준값은 이 결과로 자동 변경되지 않습니다.</div>';
+  /* 1. data quality (real only) */
+  const q = V.quality, r = q.readiness || {};
+  h += '<div class="kpis">' + kpi("실제 설비 (is_demo 0)", num(q.n_assets) + "개", esc(q.scope)) +
+    kpi("데이터 준비됨", r.total ? pct(r.pct_data_ready) : "—", r.total ? `${r.data_ready} / ${r.total}개 · 만점 기준값 외 누락 없음` : "실제 데이터 없음") +
+    kpi("투자 우선순위 평가 가능", r.total ? `${r.ready}개` : "—", "평가 상태 규칙 그대로") +
+    kpi("이상값", num((q.anomalies || []).length) + "건", q.install_year_errors ? `미래 설치연도 ${q.install_year_errors}건` : "자동 수정 없음 · 목록만") +
+    kpi("검증 시작 판단", `<span style="font-size:15px">${esc((q.start || {}).status || "—")}</span>`, (q.start || {}).min_pct == null ? "기준값 미설정" : `기준 ${pct(q.start.min_pct, 0)}`) + "</div>";
+  const fr = q.fields || [];
+  h += '<div class="row2">' + card("필수 항목 입력률 (실제 데이터)", fr.length ? hbars({width: 520, left: 160, max: 100, rows: fr.map((f) => ({label: f.field, total: f.pct, parts: [{name: `${f.filled}/${f.total}`, v: f.pct, color: f.pct >= 80 ? HEX.pos : f.pct >= 50 ? HEX.c3 : HEX.neg}]}))})
+      : '<div class="empty">실제 설비 데이터가 아직 없습니다 — FIC Settings › Data Import 로 가져오면 여기에 표시됩니다.</div>', "%") +
+    card("이상값 (실제 데이터)", table([{h: "대상", f: (x) => esc(x.equipment || x.target || "")}, {h: "항목", f: (x) => esc(x.field)}, {h: "값", f: (x) => esc(x.value)}, {h: "규칙", f: (x) => `<span class="mut">${esc(x.rule)}</span>`}],
+      (q.anomalies || []).slice(0, 10), {empty: "이상값 없음"}), (q.anomalies || []).length > 10 ? `상위 10건 / ${q.anomalies.length}` : "") + "</div>";
+  /* 2. staff vs AI */
+  V.judgment.forEach((j) => {
+    let b = virtualNote(j.data_kind);
+    if (!j.n_assessments) b += '<div class="empty">평가 기록이 없습니다' + (j.data_kind === "실제" ? " — 담당자 독립 평가를 FIC Validation › Staff vs AI 에서 입력하면 표시됩니다." : ".") + "</div>";
+    else {
+      const P = j.per_assessor || [];
+      b += columns({labels: P.map((x) => x.assessor), cut: 18, unit: "%", values: true, width: 1080, height: 230, series: [
+        {name: "교체 필요 일치율", values: P.map((x) => (x.need || {}).pct), color: HEX.c1},
+        {name: "우선순위 일치율", values: P.map((x) => (x.priority || {}).pct), color: HEX.c5},
+        {name: "추천 대안 일치율", values: P.map((x) => (x.alternative || {}).pct), color: HEX.c3}]});
+      b += table([{h: "평가자", f: (x) => `<b>${esc(x.assessor)}</b>`}, {h: "설비", n: 1, f: (x) => x.n},
+        {h: "교체 필요 일치", n: 1, f: (x) => `${pct((x.need || {}).pct, 0)} <span class="mut">(${(x.need || {}).agree}/${(x.need || {}).n})</span>`}, {h: "κ", n: 1, f: (x) => num(x.need_kappa, 2)},
+        {h: "우선순위 일치", n: 1, f: (x) => pct((x.priority || {}).pct, 0)}, {h: "κ", n: 1, f: (x) => num(x.priority_kappa, 2)},
+        {h: "위험도 순위 상관", n: 1, f: (x) => num(x.priority_spearman_risk, 2)}, {h: "상위 N 일치", n: 1, f: (x) => x.top_n && x.top_n.n ? `${x.top_n.hit}/${x.top_n.n}` : "—"},
+        {h: "대안 일치", n: 1, f: (x) => pct((x.alternative || {}).pct, 0)}, {h: "AI 투자 순위 비교", f: (x) => `<span class="mut">${esc((x.priority_rank || {}).status)}</span>`},
+        {h: "표본", f: (x) => x.small_sample ? '<span class="pill amber">10건 미만 · 결론 없음</span>' : '<span class="pill green">충분</span>'}], P);
+      const bt = j.between || {};
+      b += `<ul class="notes"><li>평가자 간 Fleiss κ: 교체 필요 ${num(bt.fleiss_need, 2)} · 우선순위 ${num(bt.fleiss_priority, 2)} (설비 ${bt.n_items}개)</li><li>불일치 ${j.n_disagreements}건 · 사유 기록 ${(j.reasons || []).reduce((a, x) => a + x.count, 0)}건</li></ul>`;
+    }
+    h += card(`담당자 판단 vs AI ${kindPill(j.data_kind)}`, b, j.n_assessments ? `평가 ${j.n_assessments}건 · 평가자 ${j.assessors.length}명` : "");
+  });
+  /* 3. backtest */
+  const ORDER = {"실제": 0, "공개 사례": 1, "가상": 2};
+  V.backtest.slice().sort((x, y) => (ORDER[x.data_kind] ?? 9) - (ORDER[y.data_kind] ?? 9)).forEach((k) => {
+    const sm = k.summary || {};
+    let b = virtualNote(k.data_kind);
+    if (!k.rows.length) b += '<div class="empty">사례가 없습니다' + (k.data_kind === "실제" ? " — 회사 투자 사례를 FIC Validation › Backtest 에서 같은 양식으로 입력하면 표시됩니다." : ".") + "</div>";
+    else {
+      b += '<div class="kpis" style="margin-bottom:8px">' + kpi("사례", num(sm.n) + "건", sm.small_sample ? "10건 미만 · 표본 작음" : "") +
+        kpi("투자비 오차 (편향 / MAPE)", `${pct((sm.capex || {}).bias)} / ${pct((sm.capex || {}).mape)}`, `${(sm.capex || {}).n}건`) +
+        kpi("에너지 절감 달성률", pct((sm.saving || {}).mean), `${(sm.saving || {}).n}건`) +
+        kpi("고장비 감소율", pct((sm.failure || {}).mean), `${(sm.failure || {}).n}건`) +
+        kpi("추천(NPV>0) 중 가치 있었음", (sm.value || {}).n ? pct(sm.value.pct, 0) : "—", `${(sm.value || {}).yes || 0}/${(sm.value || {}).n || 0}건`) + "</div>";
+      b += table([{h: "사례", f: (x) => `<b>${esc(x.case_name)}</b><div class="mut">${esc(x.baseline_date || "")} · ${esc(x.currency || "")}${x.source_url ? " · 출처 " + esc(x.source_url) : ""}</div>`},
+        {h: "예측", f: (x) => x.prediction_status === "예측함" ? `<span class="pill blue">예측함</span>` : `<span class="pill">${esc(x.prediction_status || "—")}</span><div class="mut">${esc(x.prediction_reason || "")}</div>`},
+        {h: "대안", cls: () => "nw", f: (x) => esc(x.best || "—")},
+        {h: "투자비 예측 / 실적", n: 1, f: (x) => `${num(x.pred_capex)} / ${num(x.actual_capex)}`}, {h: "오차", n: 1, f: (x) => pct(x.capex_error_pct)},
+        {h: "절감 예측 / 실적", n: 1, f: (x) => `${num(x.pred_saving_y1, 1)} / ${num(x.actual_energy_saving, 1)}`}, {h: "달성률", n: 1, f: (x) => pct(x.saving_achievement_pct, 0)},
+        {h: "예측 NPV", n: 1, cls: (x) => tone(x.pred_npv), f: (x) => signed(x.pred_npv)}, {h: "사후 판단", f: (x) => esc(x.actual_value || "—")}], k.rows);
+    }
+    h += card(`예측 vs 실적 (백테스트) ${kindPill(k.data_kind)}`, b, k.rows.length ? "보정 없는 단순 비교 · 현재 기준으로 예측" : "");
+  });
+  return h;
+}
+
 /* ---------------------------------------------------------- side panel */
 const SIDES = [{id: "basis", t: "기준 · 정책"}, {id: "detail", t: "설비 상세"}, {id: "data", t: "데이터 · 주의"}];
 let side = "basis";
@@ -493,7 +558,7 @@ function chips() {
   return ch.join("");
 }
 function render() {
-  $("#tabs").innerHTML = PANES.map((p, i) => `<button class="tab ${p.id === cur ? "on" : ""}" data-tab="${p.id}"><span class="n">${"①②③④⑤"[i]}</span>${p.t}</button>`).join("");
+  $("#tabs").innerHTML = PANES.map((p, i) => `<button class="tab ${p.id === cur ? "on" : ""}" data-tab="${p.id}"><span class="n">${"①②③④⑤⑥⑦⑧"[i]}</span>${p.t}</button>`).join("");
   $("#main").innerHTML = PANES.map((p) => `<section class="pane ${p.id === cur ? "on" : ""}" id="p-${p.id}"><h2 class="ptitle">${p.t}</h2>${p.f()}</section>`).join("");
   renderSide();
 }
