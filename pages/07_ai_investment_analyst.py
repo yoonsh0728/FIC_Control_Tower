@@ -68,12 +68,17 @@ def _v(x, d=1):
     return None if x is None else round(float(x), d)
 
 
+def _fail(r):
+    f = r.get("failure") or {}
+    return f"반영 {f['annual']:,.1f}/년" if f.get("applied") else "미반영"
+
+
 with tab_rank:
     tbl = pd.DataFrame([{
         "순위": r["rank"], "설비": r["name"], "사업장": r["site_name"], "데이터 충분도": r["sufficiency"], "내용연수": r["life_state"],
         "최적 교체 대안": r["best"] or "—", "투자비": r["capex"], "NPV 비관": _v(r["scenarios"].get("비관")),
         "NPV 기준": _v(r["npv"]), "NPV 낙관": _v(r["scenarios"].get("낙관")), "IRR(%)": _v(r["irr_pct"]),
-        "1년차 에너지 절감": _v(r["energy_saving_y1"]), "효율 개선률(%)": _v(r["gain"] * 100), "개선률 출처": r["gain_source"],
+        "1년차 에너지 절감": _v(r["energy_saving_y1"]), "고장·정지 비용": _fail(r), "효율 개선률(%)": _v(r["gain"] * 100), "개선률 출처": r["gain_source"],
         **{LAB[k]: (None if not r["scores"] or r["scores"][k] is None else round(r["scores"][k], 1)) for k in an.SUBSCORES},
         "총점": _v(r["total"]), "누적 투자비": r["cum_capex"],
         "예산 내": None if r["within_budget"] is None else ("예" if r["within_budget"] else "초과"),
@@ -95,7 +100,9 @@ with tab_rank:
                 + ', 1), NPV ≤ 0 이면 0점 (설비 자체 값으로 산정, 다른 설비와 비교하지 않음). 에너지 점수는 평가 설비 간 최소-최대 환산(0~100). 운영 안정성 = max((상태점수−1)/4, 연 고장횟수/'
                 + f'{res["policy"]["assumptions"].get("failure_per_year_full_score", 2)}회) × 100. 긴급성 = 내용연수 초과 100 · 임박 70 · 정상 경과율×50 '
                 '(법규 점검 데이터는 아직 없음 <span class="tag">추가 검증 필요</span>). 데이터가 없는 세부 점수는 제외하고 나머지 가중치로 재계산합니다. '
-                '<br>한계: 현행 유지 대안은 고장·정지 비용을 금액으로 반영하지 않습니다 (운영 안정성·긴급성 점수로 별도 반영). '
+                '<br>고장·정지 비용: 실측 고장 이력(수리비 + 생산 손실)이 '
+                + f'{res["policy"]["assumptions"].get("failure_cost_min_years", 3)}개 연도 이상 있을 때만 연평균을 현행 유지 대안의 운영비에 더합니다. '
+                '없으면 0원으로 가정하지 않고 "미반영"으로 표시합니다 (추정하지 않음). '
                 '고효율 교체 투자비는 견적이 없으면 동일 사양 교체비와 같다고 가정합니다.</div>', unsafe_allow_html=True)
     pending = need_capex + waiting
     if pending:
@@ -103,7 +110,8 @@ with tab_rank:
         from components.policy_view import _clean
         st.dataframe(_clean(pd.DataFrame([{"상태": r["status"], "설비": r["name"], "사업장": r["site_name"],
                                            "필요 입력": ", ".join(r["missing"]),
-                                           "계산된 NPV (참고)": _v(r["npv"]), "최적 교체 대안": r["best"]} for r in pending])),
+                                           "계산된 NPV (참고)": _v(r["npv"]), "최적 교체 대안": r["best"],
+                                           "고장·정지 비용": _fail(r)} for r in pending])),
                      hide_index=True, use_container_width=True, column_config={"계산된 NPV (참고)": MONEY})
     c1, c2 = st.columns([1, 3])
     if c1.button("제안으로 저장 (승인 대기)", type="primary", key="ai_save", disabled=not ranked):
@@ -124,6 +132,10 @@ with tab_detail:
         {"label": "총점", "value": "—" if r["total"] is None else f"{r['total']:.1f}", "sub": f"순위 {r['rank'] or '—'}"},
     ])
     st.markdown(f"**평가 상태:** {r['status']} · **규칙 판정:** {r['verdict']}")
+    f = r.get("failure") or {}
+    st.markdown("**고장·정지 비용 (현행 유지 대안):** "
+                + (f"반영 · 연 {f['annual']:,.1f}백만원 — {f['reason']} (합계 {f['total']:,.1f} ÷ {f['years']}년)"
+                   if f.get("applied") else f"미반영 — {f.get('reason') or '근거 없음'}"))
     if r["needs"]:
         st.caption("보완 데이터: " + ", ".join(r["needs"]))
     section("1. 효율 개선률", r["gain_source"])

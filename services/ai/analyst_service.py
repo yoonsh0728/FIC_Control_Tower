@@ -16,7 +16,7 @@ from services.ai import analyst as an
 from services.ai import sufficiency as suf
 
 SOURCES = ["equipment_systems (설비 대장)", "om_costs (유지관리비 실적)", "replacement_plans (중요도)",
-           "asset_events (고장 이력)", "asset_readings (운영 측정값)", "equipment_efficiency (효율 데이터)",
+           "asset_events (고장 이력 · 실측 고장 비용)", "asset_readings (운영 측정값)", "equipment_efficiency (효율 데이터)",
            "economic_basis (공통 경제성 기준)", "investment_policies (투자 정책)"]
 
 
@@ -75,10 +75,11 @@ def run(path=None, current_year: int | None = None, save: bool = False, basis: d
         rd = readings[readings.equipment_id == eid] if len(readings) else readings
         s = suf.assess(r, crit.get(eid), ev, rd)
         g = an.efficiency_gain(specs.get(eid), _latest_efficiency(rd), policy["efficiency_gain"])
+        fail = an.failure_cost(ev, s["history_years"], policy["assumptions"].get("failure_cost_min_years", 3))
         alts, notes, skipped = an.generate_alternatives(
             dict(id=eid, name=r["name"], annual_energy_cost=r.get("annual_energy_cost"), annual_om=r.get("annual_om"),
                  replacement_cost=r.get("replacement_cost"), capex_estimate=r.get("capex_estimate"),
-                 design_life_years=r.get("design_life_years")), g)
+                 design_life_years=r.get("design_life_years")), g, fail)
         e = an.economics(alts, basis["assumptions"], basis["scenarios"])
         best = e["best"]
         fpy = _failures_per_year(ev, s["history_years"])
@@ -96,7 +97,7 @@ def run(path=None, current_year: int | None = None, save: bool = False, basis: d
                    simple_payback=None if best is None else e["results"][best]["simple_payback"],
                    capex=None if best is None else next(x.initial_capex for x in alts if x.label == best),
                    scenarios=e["scenarios"], energy_saving_y1=e["energy_saving_y1"],
-                   stability=stab, urgency=urg, total=None, rank=None, scores=None, excluded=None)
+                   stability=stab, urgency=urg, total=None, rank=None, scores=None, excluded=None, failure=fail)
         st = an.evaluation_status(r, policy.get("economics_full_ratio"))
         row.update(status=st["status"], missing=st["missing"],
                    economics_score=an.economics_score(row["npv"], row["capex"], policy.get("economics_full_ratio")))
@@ -149,7 +150,7 @@ def _save(res: dict, cy: int, path) -> int:
                                  "life_state": r["life_state"], "sub_scores": r["scores"], "excluded": r["excluded"],
                                  "sufficiency": r["sufficiency"], "notes": r["notes"], "status": r["status"],
                                  "economics_score_rule": "100 × min((NPV/투자비) / 경제성 만점 기준값, 1), NPV ≤ 0 → 0",
-                                 "capex": r["capex"]}},
+                                 "capex": r["capex"], "failure_cost": r["failure"]}},
             narrative=None, confidence=r["sufficiency"]), path)
     return run_id
 
