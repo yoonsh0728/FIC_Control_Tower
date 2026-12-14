@@ -7,7 +7,7 @@ import itertools
 
 import pytest
 
-from database import db
+from database import db, seed_data
 from services import investment_policy as ip
 from services.ai import analyst as an
 from services.ai import budget as bg
@@ -132,12 +132,14 @@ def test_budget_unset_or_negative_raises():
 # ---------------------------------------------------------------- service (demo data)
 def _policy(path, budget=1000.0, r_full=1.0):
     import config
+    seed_data.seed(path)
     ip.save(dict(name="t", weights=config.POLICY_DEFAULTS["weights"], efficiency_gain=0.1, annual_budget=budget,
                  economics_full_ratio=r_full, effective_from="2027-01-01"), path)
 
 
 def test_service_requires_budget(dbpath):
     import config
+    seed_data.seed(dbpath)
     ip.save(dict(name="t", weights=config.POLICY_DEFAULTS["weights"], efficiency_gain=0.1, economics_full_ratio=1.0,
                  effective_from="2027-01-01"), dbpath)
     out = bsvc.run(path=dbpath, current_year=2026)
@@ -150,7 +152,12 @@ def test_service_uses_only_ready_assets_and_saves_run(dbpath):
     rows = out["analysis"]["rows"]
     ready = {r["id"] for r in rows if r["status"] == an.READY}
     c = out["comparison"]
-    assert {x["id"] for x in c["items"]} <= ready
+    assert ready and {x["id"] for x in c["items"]} == ready          # DEMO: 5 evaluable assets, all enter
+    by = {r["id"]: r for r in rows}
+    for x in c["items"]:                                            # numbers are E03's, not re-estimated
+        assert x["capex"] == by[x["id"]]["capex"] and x["npv"] == by[x["id"]]["npv"]
+    assert c["optimal"]["ids"] == []                                # all DEMO NPVs < 0 → nothing in the NPV>0 combination
+    assert c["priority"]["capex"] <= 1000
     assert set(c["priority"]["ids"]) | set(c["optimal"]["ids"]) <= ready
     assert out["run_id"] is None
     saved = bsvc.run(path=dbpath, current_year=2026, save=True)
@@ -161,4 +168,5 @@ def test_service_uses_only_ready_assets_and_saves_run(dbpath):
 def test_service_r_unset_has_no_candidates(dbpath):
     _policy(dbpath, r_full=None)
     out = bsvc.run(path=dbpath, current_year=2026)
+    assert out["analysis"]["rows"]
     assert out["comparison"]["items"] == [] and out["comparison"]["optimal"]["ids"] == []
