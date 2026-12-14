@@ -58,8 +58,37 @@ def efficiency_gain(spec: dict | None, latest_reading: tuple | None, default: fl
             "detail": f"기존 {cur:g} ({cur_src}) → 신규 {new:g} {unit}, 에너지 감소율 = {rule} = {gain*100:.1f}%"}
 
 
+# ------------------------------------------------------------------ 1b. failure / downtime cost (Phase 7-5 D5)
+def failure_cost(events, history_years: int, min_years) -> dict:
+    """Annual failure cost for the KEEP alternative, from measured data only.
+    events: rows with event_type, cost, production_loss (백만원), data_origin.
+    Applied only if there are '실측' '고장' events carrying an amount AND history_years >= min_years.
+    Otherwise annual = None and `reason` says why (never assumed 0, never estimated)."""
+    out = {"applied": False, "annual": None, "count": 0, "years": int(history_years or 0), "total": None, "reason": ""}
+    if events is None or len(events) == 0:
+        out["reason"] = "실측 고장 이력 없음"
+        return out
+    rows = [r for r in events.to_dict("records") if r.get("event_type") == "고장" and r.get("data_origin") == "실측"]
+    if not rows:
+        out["reason"] = "실측 고장 이력 없음"
+        return out
+    amounts = [(0.0 if _na(r.get("cost")) else float(r["cost"])) + (0.0 if _na(r.get("production_loss")) else float(r["production_loss"]))
+               for r in rows if not (_na(r.get("cost")) and _na(r.get("production_loss")))]
+    out["count"] = len(rows)
+    if not amounts:
+        out["reason"] = "실측 고장 이력에 비용·생산 손실 금액 없음"
+        return out
+    if out["years"] < int(min_years):
+        out["reason"] = f"이력 {out['years']}개 연도 < 기준 {int(min_years)}개 연도"
+        return out
+    out.update(applied=True, total=sum(amounts), annual=sum(amounts) / out["years"], count=len(amounts),
+               reason=f"실측 고장 {len(amounts)}건 · {out['years']}개 연도 평균")
+    return out
+
+
 # ------------------------------------------------------------------ 2. alternatives
-def generate_alternatives(asset: dict, gain_info: dict) -> tuple[list[L.Alternative], list[str], list[str]]:
+def generate_alternatives(asset: dict, gain_info: dict, failure: dict | None = None
+                          ) -> tuple[list[L.Alternative], list[str], list[str]]:
     """asset: annual_energy_cost, annual_om (백만원/yr), replacement_cost or capex_estimate (백만원).
     Returns (alternatives, notes, skipped). Missing inputs are never invented."""
     notes, skipped = [], []
@@ -78,11 +107,19 @@ def generate_alternatives(asset: dict, gain_info: dict) -> tuple[list[L.Alternat
     if energy is None:
         notes.append("연간 에너지비 미입력 → 에너지비 0으로 처리")
 
-    def alt(label, cx, en):
-        return L.Alternative(label, cx, energy_use=en * L.WON_PER_MILLION, energy_price=1.0, annual_maintenance=om,
+    def alt(label, cx, en, extra=0.0):
+        return L.Alternative(label, cx, energy_use=en * L.WON_PER_MILLION, energy_price=1.0, annual_maintenance=om + extra,
                              energy_unit="원")
 
-    alts = [alt(KEEP, 0.0, e)]
+    keep_extra = 0.0
+    if failure is not None:
+        if failure.get("applied"):
+            keep_extra = float(failure["annual"])
+            notes.append(f"고장·정지 비용 연 {keep_extra:,.1f}백만원을 현행 유지 대안에만 반영 ({failure['reason']}) — "
+                         "교체 대안은 신규 설비 고장 실적이 없어 0으로 둠 (교체 시 이 비용이 없어진다는 가정)")
+        else:
+            notes.append(f"고장·정지 비용 미반영 — {failure.get('reason') or '근거 없음'}")
+    alts = [alt(KEEP, 0.0, e, keep_extra)]
     if capex is None or capex <= 0:
         skipped += [f"{SAME}: 교체비·투자비 추정 미입력", f"{HIGH_EFF}: 교체비·투자비 추정 미입력"]
         return alts, notes, skipped

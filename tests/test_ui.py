@@ -291,3 +291,11 @@ def test_asset_history_tab_add_event(app):
     assert not at.exception, [e.value for e in at.exception]
     assert len(db.list_asset_events(path=app)) == before + 1
     assert db.list_audit_log("asset_events", path=app).iloc[0].action == "INSERT"
+
+
+def test_ai_analyst_shows_failure_cost_status(app):
+    """Phase 7-5b: the page states whether measured failure cost was applied (반영) or not (미반영)."""
+    at = run("pages/07_ai_investment_analyst.py")
+    assert not at.exception, [e.value for e in at.exception]
+    body = " ".join(m.body for m in at.markdown)
+    assert "고장·정지 비용" in body and ("반영" in body or "미반영" in body)
