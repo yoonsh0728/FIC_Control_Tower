@@ -95,13 +95,14 @@ def run(path=None, current_year: int | None = None, include_demo: bool = False, 
                     .merge(hist[["id", "years", "failure_applied"]], on="id")
                     .merge(statdf, on="id"))
         overview["measured_pct"] = q._none_nan(overview["measured_pct"])
+    anom = q.anomalies(A, ev, rd, om, en, eff, cy, today or date.today().isoformat())
     return {
         "scope": SCOPE_DEMO if include_demo else SCOPE_REAL, "current_year": cy, "n_assets": len(ids),
         "thresholds": th, "min_years": min_years, "overview": overview,
         "completeness": per, "fields": q.field_rates(per), "by_site": q.completeness_by(per, "site_name"),
         "by_type": q.completeness_by(per, "type_name"), "measured": measured, "history": hist,
         "sufficiency": sufdf, "status": statdf,
-        "anomalies": q.anomalies(A, ev, rd, om, en, eff, cy, today or date.today().isoformat()),
+        "anomalies": anom, "install_year_errors": int((anom.rule == q.R_FUTURE_INSTALL).sum()),
         "yoy": yoy, "yoy_flagged": q.flag_yoy(yoy, th.get("yoy_change_pct")),
         "readiness": rd_, "start": q.validation_start(rd_, th.get("min_ready_pct")),
         "r_full": policy.get("economics_full_ratio"), "sources": SOURCES, "engine_version": q.ENGINE_VERSION,

@@ -48,6 +48,9 @@ if not res["n_assets"]:
             "엑셀 양식으로 가져오세요. 위 토글을 켜면 DEMO 데이터로 화면을 미리 볼 수 있습니다.")
     st.stop()
 
+if res["install_year_errors"]:
+    st.warning(f"설치연도가 현재 연도보다 늦은 설비가 {res['install_year_errors']}개 있습니다. 다른 화면에서는 이 설비를 사용연수·교체 시기 "
+               "계산에서 제외합니다. 아래 Anomalies (이상값) 탭에서 확인하고 설비 정보에서 고쳐 주세요 — Validation 목록.")
 rd, start, th = res["readiness"], res["start"], res["thresholds"]
 ov = res["overview"]
 meas = res["measured"]

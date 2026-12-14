@@ -8,6 +8,7 @@
 |---|---|---|---|
 | 8-1 | 실제 데이터 가져오기: 엑셀 템플릿(CSV 허용) → 미리보기(신규/같음/변경/오류) → 확인 후 반영, 가져오기 이력 | 구현 완료 · 테스트 완료 | #10 |
 | 8-2 | 데이터 품질·충분도 평가: 입력률·실측 비율·이력 기간·이상값·전년 대비 변화·판단 가능 비율 (Validation 메뉴) | 구현 완료 · 테스트 완료 (기준값 2개 미설정) | #11 |
+| 보완 | 미래 설치연도 차단·기존 데이터 예외 처리 (결정 A) + 변경 이력 표시 오류 수정 | 구현 완료 · 테스트 완료 | #12 |
 | 8-3 | AI 평가 vs 담당자 독립 평가 비교 | 미완성 | — |
 | 8-4 | 예측 vs 실제 결과 (과거 사례 역검증, 승인안 추적) | 미완성 | — |
 
@@ -45,8 +46,25 @@
 - 미설정 기준값 (`config.VALIDATION_DEFAULTS`, 실제 데이터를 본 뒤 제안·승인): 급변 기준 `yoy_change_pct` · 검증 시작 기준 `min_ready_pct`.
   미설정이면 판정하지 않고 '기준 미설정'으로 표시.
 - 기존 충분도(낮음/보통/높음)·평가 상태·계산식 변경 없음. DB 변경 없음 (새 테이블 없음).
-- 발견한 기존 문제 (수정하지 않음, 결정 필요): 설치연도는 입력 화면·가져오기 모두 1950~2100을 허용하지만, 현재 연도보다 늦은 값이 있으면
-  Facility Intelligence · Facility Lifecycle · AI Investment Analyst 화면이 오류로 멈춤. 8-2 화면은 멈추지 않고 이상값으로 표시.
+- 발견한 기존 문제: 현재 연도보다 늦은 설치연도로 화면 3개가 멈춤 → 아래 '미래 설치연도 처리'(2026-12-14 결정 A)에서 해결.
 - 회귀(main 대비): 설비 판정·LCC 결과·AI 분석 수치 동일.
 - 테스트: `tests/test_phase8_2_quality.py` 17개 (먼저 작성) + UI 2개 (메뉴 테스트에 Validation 추가). SQLite 401 passed · PostgreSQL 16 401 passed (각 4 skipped).
 - 화면 확인 (가상 데이터 4대): PC 1440px · 모바일 390px 가로 넘침 없음, 예외 없음. `docs/screenshots/phase8_2/`.
+
+
+## 보완: 미래 설치연도 처리 (2026-12-14 결정 A)
+- 입력 차단: 설비 직접 입력(`db.upsert_equipment`, 등록·수정 모두)과 엑셀 가져오기 모두 설치연도가 현재 연도를 넘으면 저장·반영하지 않음.
+  메시지: "'설치연도' 는 1950~{현재 연도}년 범위여야 합니다 (입력값 N). 현재 연도보다 늦은 설치연도는 저장할 수 없습니다."
+  입력 화면(Engineering Review) 설치연도 칸 도움말에 허용 범위 표시. 계획 연도·비용 연도 범위(1950~2100)는 그대로.
+- 기존 데이터 예외 처리: 이미 저장된(또는 백업에서 복원된) 미래 설치연도는 값을 바꾸지 않고, 해당 설비만 사용연수·교체 시기 계산에서
+  제외(설치연도 미입력과 같은 취급)하고 표시. 공통 규칙 `asset_rules.future_install` · 표시 문구 `INSTALL_YEAR_ISSUE`.
+  - Facility Lifecycle: `lifecycle_service.assets`에 `install_year_error` 열, 화면 상단 경고.
+  - Facility Intelligence · Engineering Review: 판정 칸에 '설치연도 확인 필요 (현재 연도 초과)'.
+  - AI Investment Analyst: 해당 설비는 '분석 대기'(빠진 항목에 설치연도 확인 필요), 순위에서 제외, 상단 경고.
+  - Validation: 상단 경고 + Anomalies (이상값) 목록.
+- 계산식 변경 없음: `lifecycle_calculator.asset_lifecycle` · `utility_calculator.equipment_assessment` · `analyst` 그대로
+  (미래 연도를 넣으면 여전히 오류를 내며, 호출하는 쪽에서 미리 걸러 냄). 다른 설비의 계산 결과는 그대로 (테스트로 확인).
+- 함께 고친 기존 문제: Facility Lifecycle › Asset History의 변경 이력에 등록(INSERT)과 수정(UPDATE) 기록이 함께 있으면, 비어 있는
+  변경 전 값이 NaN으로 읽혀 화면이 멈추던 문제 (pandas 문자열 열). main에서 재현 후 수정, 표시만 바뀜.
+- 테스트: `tests/test_future_install_year.py` 9개 (먼저 작성) + 검토 후 추가 2개 (연도 수정 시 분석·순위 복귀 · 정상/미래 행이 섞인 엑셀은 미래 행만 차단) + UI 8개. SQLite 420 passed · PostgreSQL 16 420 passed (각 4 skipped).
+- 회귀(main 대비): 설비 판정·LCC 결과·AI 분석 수치 동일. 화면 확인: `docs/screenshots/future_install_year/` (PC·모바일, 예외 없음, 가로 넘침 없음).

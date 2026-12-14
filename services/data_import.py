@@ -201,7 +201,11 @@ def _parse(c: Col, v):
         x = int(x)
         if c.kind == "int15" and not 1 <= x <= 5:
             raise db.ValidationError(f"'{lab}' 은(는) 1~5 범위여야 합니다.")
-        if c.field in ("install_year", "year", "planned_year") and not 1950 <= x <= 2100:
+        if c.field == "install_year" and not 1950 <= x <= date.today().year:
+            cy = date.today().year
+            raise db.ValidationError(f"'{lab}' 은(는) 1950~{cy}년 범위여야 합니다 (입력값 {x}). "
+                                     "현재 연도보다 늦은 설치연도는 반영할 수 없습니다.")
+        if c.field in ("year", "planned_year") and not 1950 <= x <= 2100:
             raise db.ValidationError(f"'{lab}' 은(는) 1950~2100 범위여야 합니다.")
         if c.field == "design_life_years" and x <= 0:
             raise db.ValidationError(f"'{lab}' 은(는) 1년 이상이어야 합니다.")

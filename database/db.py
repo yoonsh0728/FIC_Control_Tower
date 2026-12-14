@@ -6,6 +6,7 @@ never deletes or overwrites user data.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -653,8 +654,10 @@ def upsert_equipment(data: dict, equip_id: int | None = None, path=None) -> int:
     y = d.get("install_year")
     if y not in (None, ""):
         y = int(y)
-        if not 1950 <= y <= 2100:
-            raise ValidationError("'설치연도' 는 1950~2100 범위여야 합니다.")
+        cy = _dt.date.today().year
+        if not 1950 <= y <= cy:
+            raise ValidationError(f"'설치연도' 는 1950~{cy}년 범위여야 합니다 (입력값 {y}). "
+                                  "현재 연도보다 늦은 설치연도는 저장할 수 없습니다.")
     d["install_year"] = y or None
     life = d.get("design_life_years")
     d["design_life_years"] = int(life) if life not in (None, "", 0) else None

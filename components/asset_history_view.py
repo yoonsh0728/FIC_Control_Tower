@@ -144,8 +144,9 @@ def render(sids: list[int]):
             st.info("기록된 변경이 없습니다.")
         else:
             def change(r):
-                b = json.loads(r.before_json) if r.before_json else {}
-                a = json.loads(r.after_json) if r.after_json else {}
+                # missing JSON may come back as NaN (pandas string columns), which is truthy: check the type
+                b = json.loads(r.before_json) if isinstance(r.before_json, str) and r.before_json else {}
+                a = json.loads(r.after_json) if isinstance(r.after_json, str) and r.after_json else {}
                 if r.action == "UPDATE":
                     diff = [f"{k}: {b.get(k)} → {a.get(k)}" for k in a if k != "updated_at" and a.get(k) != b.get(k)]
                     return "; ".join(diff) or "(값 변화 없음)"
@@ -153,7 +154,7 @@ def render(sids: list[int]):
                     return "삭제: " + (b.get("name") or b.get("title") or b.get("label") or f"id {r.row_id}") if b else "삭제"
                 if r.action == "INSERT":
                     return "등록: " + str(a.get("name") or a.get("title") or a.get("label") or f"id {r.row_id}")
-                return "파라미터: " + (r.params_json or "")
+                return "파라미터: " + (r.params_json if isinstance(r.params_json, str) else "")
             st.dataframe(pd.DataFrame({"시각": log.at, "테이블": log.table_name, "행": log.row_id, "작업": log.action,
                                        "변경 내용": [change(r) for r in log.itertuples()], "사용자": log.actor}),
                          hide_index=True, use_container_width=True)
