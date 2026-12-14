@@ -183,24 +183,71 @@ def test_menu_labels_final_names(app):
     from components.sidebar import NAV
     assert [label for _, label, _ in NAV] == ["Dashboard (종합 현황)", "Facility Intelligence (시설 현황)",
                                              "Investment Planning (투자 계획)", "Engineering Review (기술 검토)",
-                                             "Project Management (사업 관리)", "Facility Lifecycle (설비·운영 관리)"]
+                                             "Project Management (사업 관리)", "Facility Lifecycle (설비·운영 관리)",
+                                             "AI Investment Analyst (AI 투자분석)", "Settings (공통 설정)"]
     at = run("pages/02_facility_portfolio.py")
     labels = [e.proto.label for e in at.sidebar.get("page_link")]
-    assert labels[:6] == [label for _, label, _ in NAV]
+    assert labels[:8] == [label for _, label, _ in NAV]
     assert "Facility Portfolio" not in " ".join(m.value for m in at.markdown)
     assert any("Facility Intelligence" in m.value for m in at.markdown)      # page title
 
 
 def test_economic_basis_tab_saves_version(app):
-    at = run("pages/03_investment_planning.py")
+    """Phase 7-4: the Economic Basis tab lives in Settings (moved from Investment Planning)."""
+    at = run("pages/08_settings.py")
     assert any("전사 공통 기준" in m.body for m in at.markdown)
     btn = next(b for b in at.button if b.label == "새 버전 저장")
-    rate = next(n for n in at.number_input if n.label == "할인율 (%)" and "ip_basis" in str(n.form_id))
+    rate = next(n for n in at.number_input if n.label == "할인율 (%)" and "st_basis" in str(n.form_id))
     rate.set_value(7.5)
     btn.click().run()
     assert not at.exception, [e.value for e in at.exception]
     cur = db.list_economic_basis(app)
     assert len(cur) == 1 and cur.iloc[0].discount_rate == pytest.approx(0.075)
+    assert cur.iloc[0].energy_escalation_low == pytest.approx(0.01) and cur.iloc[0].energy_escalation_high == pytest.approx(0.03)
+
+
+def test_investment_planning_has_no_own_basis_tab(app):
+    at = run("pages/03_investment_planning.py")
+    assert not at.exception
+    assert not any("Economic Basis" in t.label for t in at.tabs)
+
+
+def test_settings_policy_rejects_bad_weight_sum(app):
+    at = run("pages/08_settings.py")
+    assert not at.exception, [e.value for e in at.exception]
+    form = [n for n in at.number_input if "st_policy" in str(n.form_id)]
+    next(n for n in form if n.label.startswith("경제성 평가")).set_value(50.0)
+    next(t for t in at.text_input if t.label == "정책명 *" and "st_policy" in str(t.form_id)).set_value("bad")
+    next(b for b in at.button if b.label == "새 정책 저장").click().run()
+    assert any("100%" in e.value for e in at.error)
+    assert db.list_investment_policies(app).empty
+    form = [n for n in at.number_input if "st_policy" in str(n.form_id)]
+    next(n for n in form if n.label.startswith("경제성 평가")).set_value(40.0)
+    next(b for b in at.button if b.label == "새 정책 저장").click().run()
+    assert not at.exception and len(db.list_investment_policies(app)) == 1
+
+
+def test_settings_version_compare_renders(app):
+    db.add_economic_basis(dict(analysis_years=20, discount_rate=0.06, inflation_rate=0.02, energy_escalation=0.03,
+                               maintenance_escalation=0.025, effective_from="2027-01-01"), app)
+    at = run("pages/08_settings.py")
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("순위 (변경 후)" in list(d.value.columns) for d in at.dataframe)
+
+
+def test_ai_analyst_page_and_save(app):
+    at = run("pages/07_ai_investment_analyst.py")
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("계산 결과" in m.body for m in at.markdown)
+    next(b for b in at.button if b.label == "제안으로 저장 (승인 대기)").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(db.list_ai_runs("E03", path=app)) == 1 and len(db.list_ai_recommendations(path=app)) > 0
+
+
+def test_lcc_study_defaults_to_common_basis(app):
+    at = run("pages/03_investment_planning.py")
+    r = [x for x in at.radio if x.label == "적용 기준"]
+    assert r and r[0].value == "공통 경제성 기준"
 
 
 def test_alternatives_cross_check_rendered(app):

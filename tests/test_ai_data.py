@@ -85,11 +85,13 @@ def test_recommendation_needs_evidence_and_human_approval(dbpath, eq):
 
 def test_policy_versions_and_json(dbpath):
     v1 = db.add_investment_policy(dict(name="2027 기준", annual_budget=12000, effective_from="2027-01-01",
-                                       weights_json={"safety": 30, "economics": 25}), dbpath)
+                                       weights_json={"economics": 30, "energy": 30, "stability": 25, "urgency": 15}), dbpath)
     with pytest.raises(db.ValidationError):
         db.add_investment_policy(dict(name="bad", effective_from="2027-01-01", weights_json="{not json"), dbpath)
     p = db.list_investment_policies(dbpath).iloc[0]
-    assert p.id == v1 and json.loads(p.weights_json)["safety"] == 30
+    assert p.id == v1 and json.loads(p.weights_json)["economics"] == 30
+    with pytest.raises(db.ValidationError):            # Phase 7-4: weights must be the 4 policy keys summing to 100
+        db.add_investment_policy(dict(name="bad", effective_from="2027-01-01", weights_json={"safety": 30, "economics": 25}), dbpath)
 
 
 def test_outcome_expected_vs_actual(dbpath):

@@ -7,10 +7,15 @@ from services import investment_analyzer as ia
 from services import lcc_calculator as L
 
 
-def test_default_when_unset_equals_engine_defaults(dbpath):
+def test_default_when_unset_equals_policy_defaults(dbpath):
+    """Phase 7-4 decision (2026-12-14): the unset default is config.ECON_DEFAULTS (15y · 5% · energy 2%),
+    no longer the LCC engine's dataclass defaults (20y · 6% · 3%)."""
+    import config
     cur = eb.current(dbpath)
     assert cur["version"] is None and cur["source"] == "기본값 (미설정)"
-    assert cur["assumptions"] == L.Assumptions()
+    d = config.ECON_DEFAULTS
+    assert cur["assumptions"] == L.Assumptions(d["analysis_years"], d["discount_rate"], d["inflation_rate"],
+                                               d["energy_escalation"], d["maintenance_escalation"], d["basis"])
 
 
 def test_versions_are_insert_only(dbpath):

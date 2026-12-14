@@ -11,6 +11,8 @@ from components.charts import PALETTE, style
 from components.kpi_cards import fmt_money, kpi_row
 from components.sidebar import demo_tag, page_header, section, setup_page
 from database import db
+from components.basis_view import basis_inputs
+from services import economic_basis as eb
 from services import utility_calculator as uc
 
 setup_page("Engineering Review")
@@ -337,8 +339,7 @@ with tab_design:
                         f'<span class="tag">{dr["verdict"] or "미판정"}</span>', unsafe_allow_html=True)
             opts = db.list_design_options(int(did))
             c1, c2 = st.columns(2)
-            years = c1.number_input("개략 생애비용 분석기간 (년)", 1, 50, 15, key="dr_years")
-            rate = c2.number_input("할인율 (%)", 0.0, 30.0, 5.0, step=0.5, key="dr_rate") / 100
+            years, rate = basis_inputs(c1, c2, eb.current(), "dr")         # Phase 7-4: 공통 경제성 기준이 기본값
             if len(opts):
                 res = []
                 for o in opts.itertuples():

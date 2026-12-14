@@ -12,6 +12,8 @@ MENU = [
     ("pages/04_engineering_review.py", "Engineering Review", "기술 검토"),
     ("pages/05_project_management.py", "Project Management", "사업 관리"),
     ("pages/06_facility_lifecycle.py", "Facility Lifecycle", "설비·운영 관리"),
+    ("pages/07_ai_investment_analyst.py", "AI Investment Analyst", "AI 투자분석"),
+    ("pages/08_settings.py", "Settings", "공통 설정"),
 ]
 
 

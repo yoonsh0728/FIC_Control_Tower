@@ -17,6 +17,7 @@ from dataclasses import asdict
 
 import pandas as pd
 
+import config
 from database import db
 from services import investment_analyzer as ia
 from services import lcc_calculator as L
@@ -26,20 +27,90 @@ LABELS = {"analysis_years": "분석기간(년)", "discount_rate": "할인율", "
           "energy_escalation": "에너지 단가 상승률", "maintenance_escalation": "유지관리비 상승률", "basis": "금액 기준"}
 
 
-def current(path=None) -> dict:
-    """{'version': id | None, 'source': '설정' | '기본값 (미설정)', 'assumptions': L.Assumptions, 'row': dict | None}"""
-    df = db.list_economic_basis(path)
-    if df.empty:
-        return {"version": None, "source": "기본값 (미설정)", "assumptions": L.Assumptions(), "row": None}
-    r = df.iloc[0].to_dict()
+SCENARIOS = ["비관", "기준", "낙관"]
+
+
+def defaults() -> L.Assumptions:
+    """Policy defaults from config (decided 2026-12-14). Policy values are not hard-coded in this module."""
+    d = config.ECON_DEFAULTS
+    return L.Assumptions(int(d["analysis_years"]), float(d["discount_rate"]), float(d["inflation_rate"]),
+                         float(d["energy_escalation"]), float(d["maintenance_escalation"]), d["basis"])
+
+
+def _scenarios(base: float, low, high) -> dict:
+    def ok(v):
+        return v is not None and not (isinstance(v, float) and v != v)
+    return {"비관": float(low) if ok(low) else base, "기준": base, "낙관": float(high) if ok(high) else base}
+
+
+def _from_row(r: dict | None) -> dict:
+    if r is None:
+        a = defaults()
+        d = config.ECON_DEFAULTS
+        return {"version": None, "source": "기본값 (미설정)", "assumptions": a, "row": None,
+                "scenarios": _scenarios(a.energy_escalation, d["energy_escalation_low"], d["energy_escalation_high"])}
     a = L.Assumptions(int(r["analysis_years"]), float(r["discount_rate"]), float(r["inflation_rate"]),
                       float(r["energy_escalation"]), float(r["maintenance_escalation"]), r["basis"])
-    return {"version": int(r["id"]), "source": "설정", "assumptions": a, "row": r}
+    return {"version": int(r["id"]), "source": "설정", "assumptions": a, "row": r,
+            "scenarios": _scenarios(a.energy_escalation, r.get("energy_escalation_low"), r.get("energy_escalation_high"))}
+
+
+def current(path=None) -> dict:
+    """{'version': id | None, 'source', 'assumptions': L.Assumptions, 'row', 'scenarios': {비관, 기준, 낙관}}.
+    No saved version → config.ECON_DEFAULTS."""
+    df = db.list_economic_basis(path)
+    return _from_row(None if df.empty else df.iloc[0].to_dict())
+
+
+def get_version(version_id, path=None) -> dict:
+    """A specific saved version; None → config defaults."""
+    if version_id is None:
+        return _from_row(None)
+    df = db.list_economic_basis(path)
+    m = df[df["id"] == int(version_id)]
+    if m.empty:
+        raise KeyError(f"경제성 기준 v{version_id} 없음")
+    return _from_row(m.iloc[0].to_dict())
+
+
+def version_choices(path=None) -> list[tuple]:
+    """[(None, '기본값'), (id, label) ...] oldest saved version first."""
+    df = db.list_economic_basis(path).sort_values("id")
+    out = [(None, "기본값 (config, 2026-12-14 결정)")]
+    for r in df.itertuples():
+        out.append((int(r.id), f"v{int(r.id)} · {r.effective_from} · {int(r.analysis_years)}년 · {float(r.discount_rate)*100:.1f}%"))
+    return out
+
+
+def scenario_assumptions(cur: dict) -> dict:
+    """{'비관': Assumptions, '기준': ..., '낙관': ...}: only energy escalation changes."""
+    from dataclasses import replace
+    return {k: replace(cur["assumptions"], energy_escalation=cur["scenarios"][k]) for k in SCENARIOS}
+
+
+def compare_versions(alts: list[L.Alternative], baseline_label: str | None, a_old: L.Assumptions,
+                     a_new: L.Assumptions) -> pd.DataFrame:
+    """Same alternatives under two bases: every metric is recomputed by the LCC engine (nothing scaled)."""
+    if not alts:
+        return pd.DataFrame()
+    old = {r.label: r for r in L.compare(alts, a_old, baseline_label)}
+    new = {r.label: r for r in L.compare(alts, a_new, baseline_label)}
+    rows = []
+    for lab in [x.label for x in alts]:
+        if baseline_label and lab == baseline_label:
+            continue
+        o, n = old[lab], new[lab]
+        rows.append({"대안": lab, "NPV (변경 전)": o.npv, "NPV (변경 후)": n.npv, "NPV 차이": n.npv - o.npv,
+                     "IRR% (변경 전)": o.irr_pct, "IRR% (변경 후)": n.irr_pct,
+                     "LCC (변경 전)": o.lcc, "LCC (변경 후)": n.lcc,
+                     "단순 회수 (변경 전)": o.simple_payback, "단순 회수 (변경 후)": n.simple_payback,
+                     "할인 회수 (변경 전)": o.discounted_payback, "할인 회수 (변경 후)": n.discounted_payback})
+    return pd.DataFrame(rows)
 
 
 def label(cur: dict) -> str:
     a = cur["assumptions"]
-    v = f"v{cur['version']}" if cur["version"] else "기본값(미설정)"
+    v = f"v{cur['version']}" if cur["version"] else "기본값"
     return (f"공통 경제성 기준 {v} · {a.analysis_years}년 · 할인율 {a.discount_rate*100:.1f}% · 물가 {a.inflation_rate*100:.1f}% · "
             f"에너지 +{a.energy_escalation*100:.1f}% · 유지관리 +{a.maintenance_escalation*100:.1f}% · "
             f"{'명목' if a.basis == 'nominal' else '실질'}")
@@ -87,3 +158,18 @@ def cross_check(alts: list[ia.AltInput], years: int, rate: float, baseline_label
 
 def as_dict(a: L.Assumptions) -> dict:
     return asdict(a)
+
+
+def scenario_table(alts: list[L.Alternative], baseline_label: str | None, cur: dict) -> pd.DataFrame:
+    """NPV of each alternative under 비관 / 기준 / 낙관 energy escalation (everything else = common basis)."""
+    if not alts:
+        return pd.DataFrame()
+    sc = scenario_assumptions(cur)
+    res = {k: {r.label: r for r in L.compare(alts, a, baseline_label)} for k, a in sc.items()}
+    rows = []
+    for lab in [x.label for x in alts]:
+        if baseline_label and lab == baseline_label:
+            continue
+        rows.append({"대안": lab, **{f"NPV {k} (에너지 +{cur['scenarios'][k]*100:.1f}%)": res[k][lab].npv for k in SCENARIOS},
+                     **{f"IRR% {k}": res[k][lab].irr_pct for k in SCENARIOS}})
+    return pd.DataFrame(rows)

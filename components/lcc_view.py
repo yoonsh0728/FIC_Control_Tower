@@ -74,14 +74,20 @@ def render(key: str = "lcc", project_id: int | None = None):
 
 
 def _study_detail(sid: int, key: str, sites, projects):
-    an = lcc_service.analyze(sid)
+    cur = eb.current()
+    saved = lcc_service.assumptions_of(db.list_lcc_studies().set_index("id").loc[sid].to_dict())
+    diff = eb.differences(saved, cur)
+    # Phase 7-4: results are shown on the common economic basis by default; the study's own saved conditions on request.
+    use_common = st.radio("적용 기준", ["공통 경제성 기준", "이 분석 건의 저장 조건"], horizontal=True, key=f"{key}_basis_{sid}",
+                          help="공통 기준은 Settings (공통 설정) 화면에서 관리합니다.") == "공통 경제성 기준"
+    an = lcc_service.analyze(sid, cur["assumptions"] if use_common else None)
     stdy, a, s, rows = an["study"], an["assumptions"], an["summary"], an["rows"]
     st.markdown(f'#### {stdy["title"]} {demo_tag(stdy["is_demo"])}', unsafe_allow_html=True)
     st.caption(f"사업장 {stdy['site_name']} · 투자사업 {stdy['project_name'] or '—'} · 설비 {stdy['equipment_name'] or '—'}")
-    cur = eb.current()
-    diff = eb.differences(a, cur)
-    if diff:
-        st.markdown('<div class="note">이 분석은 자체 분석 조건을 사용합니다. 공통 경제성 기준'
+    if use_common:
+        st.caption("분석 조건 = " + eb.label(cur) + (" · 이 분석 건의 저장 조건과 다른 항목: " + ", ".join(diff) if diff else ""))
+    elif diff:
+        st.markdown('<div class="note">이 분석 건의 저장 조건으로 계산 중입니다. 공통 경제성 기준'
                     f'{" v" + str(cur["version"]) if cur["version"] else "(기본값)"}과 다른 항목: ' + ", ".join(diff) + '</div>',
                     unsafe_allow_html=True)
     else:
@@ -286,6 +292,13 @@ def _study_detail(sid: int, key: str, sites, projects):
 
     # ------------------------------------------------------------------ sensitivity
     with t_sens:
+        if use_common and an["alts"]:
+            st.markdown('<div class="card-h"><span class="t">에너지 가격 시나리오 (공통 기준)</span>'
+                        f'<span class="s">비관 {cur["scenarios"]["비관"]*100:.1f}% · 기준 {cur["scenarios"]["기준"]*100:.1f}% · '
+                        f'낙관 {cur["scenarios"]["낙관"]*100:.1f}% / 년 · 다른 조건은 공통 기준과 동일</span></div>', unsafe_allow_html=True)
+            sct = eb.scenario_table(an["alts"], an["baseline"], cur)
+            st.dataframe(sct.round(1), hide_index=True, use_container_width=True,
+                         column_config={c: st.column_config.NumberColumn(format="localized") for c in sct.columns if c != "대안"})
         if not an["baseline"] or s.shape[0] < 2:
             st.info("민감도 분석은 기준 대안이 지정되고 비교 대안이 2개 이상일 때 제공됩니다 ('분석 조건' 탭).")
         else:

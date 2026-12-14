@@ -26,11 +26,12 @@ def alternatives_of(rows: pd.DataFrame) -> list[L.Alternative]:
                           float(_f(r.residual_value)), float(_f(r.annual_other_benefit))) for r in rows.itertuples()]
 
 
-def analyze(study_id: int) -> dict:
+def analyze(study_id: int, assumptions: L.Assumptions | None = None) -> dict:
+    """assumptions=None → the study's saved conditions; otherwise e.g. the common economic basis (Phase 7-4)."""
     study = db.list_lcc_studies().set_index("id").loc[study_id].to_dict()
     study["id"] = study_id
     rows = db.list_lcc_alternatives(study_id)
-    a = assumptions_of(study)
+    a = assumptions if assumptions is not None else assumptions_of(study)
     alts = alternatives_of(rows)
     base = study.get("baseline_label") if study.get("baseline_label") in rows.label.tolist() else None
     results = L.compare(alts, a, base) if alts else []
