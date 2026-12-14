@@ -111,8 +111,9 @@ def test_urgency_score():
 
 def test_rank_weights_and_missing_subscores():
     w = config.POLICY_DEFAULTS["weights"]
-    cands = [dict(id=1, economics=1000.0, energy=50.0, stability=50, urgency=100),
-             dict(id=2, economics=-200.0, energy=0.0, stability=100, urgency=None)]
+    # Phase 7-5: economics is an absolute 0~100 score (an.economics_score), no longer min-max of NPV
+    cands = [dict(id=1, economics=100.0, energy=50.0, stability=50, urgency=100),
+             dict(id=2, economics=0.0, energy=0.0, stability=100, urgency=None)]
     r = {x["id"]: x for x in an.rank(cands, w)}
     # id1: econ 100 ×40 + energy 100 ×25 + stab 50 ×20 + urg 100 ×15 = 90
     assert r[1]["total"] == pytest.approx(90.0) and r[1]["rank"] == 1
@@ -122,7 +123,8 @@ def test_rank_weights_and_missing_subscores():
 
 def test_rank_single_candidate():
     r = an.rank([dict(id=1, economics=5.0, energy=1.0, stability=0, urgency=0)], config.POLICY_DEFAULTS["weights"])
-    assert r[0]["total"] == pytest.approx(65.0)        # min-max with one value → 100 for economics & energy
+    # Phase 7-5: economics 5 used as given (absolute); energy min-max with one value → 100: (5×40 + 100×25) / 100
+    assert r[0]["total"] == pytest.approx(27.0)
 
 
 # ------------------------------------------------------------------ service on DEMO data
@@ -178,6 +180,9 @@ def test_efficiency_spec_takes_priority(demo):
 
 
 def test_save_creates_run_and_recommendations_with_evidence(demo):
+    from services import investment_policy as ip          # Phase 7-5: ranking needs the economics full-score ratio
+    ip.save(dict(name="t", weights=config.POLICY_DEFAULTS["weights"], efficiency_gain=0.1, economics_full_ratio=1.0,
+                 effective_from="2027-01-01"), demo)
     res = svc.run(path=demo, current_year=2026, save=True)
     runs = db.list_ai_runs("E03", path=demo)
     assert len(runs) == 1 and runs.iloc[0].economic_basis_id is None or pd.isna(runs.iloc[0].economic_basis_id)

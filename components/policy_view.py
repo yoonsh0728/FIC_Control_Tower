@@ -25,7 +25,9 @@ def policy(key: str):
                 unsafe_allow_html=True)
     kpi_row([
         {"label": "Current Policy (현재 정책)", "value": f"v{cur['version']}" if cur["version"] else "기본값", "sub": cur["name"]},
-        {"label": "Economics (경제성)", "value": f"{w['economics']:g}", "unit": "%"},
+        {"label": "Economics (경제성)", "value": f"{w['economics']:g}", "unit": "%",
+         "sub": "만점 기준값 " + ("미설정" if cur.get("economics_full_ratio") is None else f"{cur['economics_full_ratio']:g}"),
+         "tone": "bad" if cur.get("economics_full_ratio") is None else None},
         {"label": "Energy Saving (에너지 절감)", "value": f"{w['energy']:g}", "unit": "%"},
         {"label": "Stability (운영 안정성)", "value": f"{w['stability']:g}", "unit": "%"},
         {"label": "Urgency (법규·교체 긴급성)", "value": f"{w['urgency']:g}", "unit": "%"},
@@ -42,15 +44,18 @@ def policy(key: str):
         cols = st.columns(4)
         nw = {k: cols[i].number_input(f"{config.POLICY_WEIGHT_LABELS[k]} (%)", 0.0, 100.0, float(w[k]), step=5.0)
               for i, k in enumerate(ip.WEIGHT_KEYS)}
-        d1, d2, d3 = st.columns(3)
+        d1, d2, d3, d4 = st.columns(4)
         gain = d1.number_input("고효율 교체 효율 개선률 (%) — 효율 데이터 없을 때", 0.0, 89.0, cur["efficiency_gain"] * 100, step=1.0)
-        who = d2.text_input("승인자")
-        notes = d3.text_input("근거·메모")
+        rf = d2.number_input("경제성 만점 기준값 (NPV÷투자비)", min_value=0.0, value=cur.get("economics_full_ratio"),
+                             step=0.1, placeholder="미설정",
+                             help="경제성 점수 = 100 × min((NPV÷투자비) ÷ 이 값, 1). NPV ≤ 0 이면 0점. 비워 두면 미설정 → 순위 없음")
+        who = d3.text_input("승인자")
+        notes = d4.text_input("근거·메모")
         st.caption(f"가중치 합계: 입력 후 저장 시 검증 (100% 아니면 저장되지 않음)")
         if st.form_submit_button("새 정책 저장", type="primary"):
             try:
                 v = ip.save(dict(name=name, annual_budget=budget if set_budget else None, weights=nw, efficiency_gain=gain / 100,
-                                 effective_from=eff.isoformat(), approved_by=who, notes=notes))
+                                 economics_full_ratio=rf, effective_from=eff.isoformat(), approved_by=who, notes=notes))
                 st.success(f"투자 정책 v{v} 저장 완료")
                 st.rerun()
             except db.ValidationError as e:
@@ -66,6 +71,7 @@ def policy(key: str):
             p = ip.get_version(int(r["id"]))
             rows.append({"버전": r["id"], "정책명": r["name"], "적용 시작일": r["effective_from"],
                          **{config.POLICY_WEIGHT_LABELS[k]: p["weights"][k] for k in ip.WEIGHT_KEYS},
+                         "경제성 만점 기준값": p.get("economics_full_ratio"),
                          "고효율 개선률(%)": round(p["efficiency_gain"] * 100, 1), "연간 예산": p["annual_budget"],
                          "승인자": r["approved_by"], "등록 시각": r["created_at"]})
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)

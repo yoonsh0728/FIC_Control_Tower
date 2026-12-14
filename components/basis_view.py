@@ -15,18 +15,32 @@ from services import economic_basis as eb
 CUSTOM = "직접 입력"
 
 
+def period_options() -> list:
+    """The one list of analysis-period choices used by every economics screen (Phase 7-5)."""
+    return list(config.ECON_PERIOD_OPTIONS) + [CUSTOM]
+
+
+def period_input(col, default: int, key: str, label: str = "분석기간 (년)", mark_default: bool = True,
+                 in_form: bool = False) -> int:
+    """10 / 15 / 20 / 직접 입력 select (+ number input for 직접 입력). In a form (no rerun on select) the number
+    input is always shown and used only when 직접 입력 is chosen."""
+    opts = period_options()
+    d = int(default)
+    choice = col.selectbox(label, opts, index=opts.index(d) if d in opts else len(opts) - 1, key=f"{key}_period",
+                           format_func=lambda o: o if o == CUSTOM else f"{o}년" + (" (공통 기준)" if mark_default and o == d else ""))
+    if choice != CUSTOM and not in_form:
+        return int(choice)
+    custom = col.number_input("분석기간 직접 입력 (년)" + (" — '직접 입력' 선택 시 사용" if in_form else ""), 1, 60, d,
+                              key=f"{key}_years")
+    return int(custom) if choice == CUSTOM else int(choice)
+
+
 def basis_inputs(col_years, col_rate, cur: dict, key: str) -> tuple[int, float]:
     """Period (10/15/20/직접 입력) and discount rate, defaulting to the common basis. Returns (years, rate decimal).
     A value changed here applies to this screen's comparison only; the common basis is changed in Settings."""
     a = cur["assumptions"]
-    opts = list(config.ECON_PERIOD_OPTIONS) + [CUSTOM]
     d = int(a.analysis_years)
-    choice = col_years.selectbox("분석기간 (년)", opts, index=opts.index(d) if d in opts else len(opts) - 1, key=f"{key}_period",
-                                 format_func=lambda o: o if o == CUSTOM else f"{o}년" + (" (공통 기준)" if o == d else ""))
-    if choice == CUSTOM:
-        years = int(col_years.number_input("분석기간 직접 입력 (년)", 1, 60, d, key=f"{key}_years"))
-    else:
-        years = int(choice)
+    years = period_input(col_years, d, key)
     rate = col_rate.number_input("할인율 (%)", 0.0, 50.0, round(a.discount_rate * 100, 4), step=0.5, key=f"{key}_rate",
                                  help="기본값 = 공통 경제성 기준. 바꾸면 이 화면의 비교에만 적용됩니다.") / 100
     changed = years != d or abs(rate - a.discount_rate) > 1e-12

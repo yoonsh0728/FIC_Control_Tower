@@ -11,6 +11,7 @@ from components.format import krw, num
 from components.kpi_cards import kpi_row
 from components.sidebar import demo_tag, section
 from database import db
+from components.basis_view import period_input
 from services import economic_basis as eb
 from services import lcc_calculator as L
 from services import lcc_service, report_generator
@@ -53,8 +54,8 @@ def render(key: str = "lcc", project_id: int | None = None):
         c1, c2, c3 = st.columns(3)
         title = c1.text_input("분석 건명 *")
         site = c2.selectbox("사업장 *", sites.id, format_func=lambda i: sites.set_index("id").name[i]) if len(sites) else None
-        cb = eb.current()["assumptions"]          # 기본값 = 공통 경제성 기준 (미설정이면 엔진 기본값 20년·6%·2%·3%·2.5%)
-        years = c3.number_input("분석기간 (년)", 1, 60, int(cb.analysis_years))
+        cb = eb.current()["assumptions"]          # 기본값 = 공통 경제성 기준 (Settings)
+        years = period_input(c3, int(cb.analysis_years), f"{key}_new", in_form=True)   # Phase 7-5: 10/15/20/직접 입력
         d1, d2, d3, d4, d5 = st.columns(5)
         disc = d1.number_input("할인율 (%)", 0.0, 50.0, round(cb.discount_rate * 100, 4), step=0.5)
         infl = d2.number_input("물가상승률 (%)", -10.0, 50.0, round(cb.inflation_rate * 100, 4), step=0.5)

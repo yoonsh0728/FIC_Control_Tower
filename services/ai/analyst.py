@@ -6,7 +6,8 @@ Every number comes from a rule or from the LCC engine; nothing is estimated by a
                          - otherwise the policy default (passed in)                   → "정책 기본값"
   2. generate_alternatives : 현행 유지 / 동일 사양 교체 / 고효율 교체 from the asset register
   3. economics         : LCC engine (services.lcc_calculator.compare) on the common economic basis + scenarios
-  4. sub-scores        : economics, energy (min-max over candidates), stability (condition / failure rule),
+  4. sub-scores        : economics (Phase 7-5: absolute, NPV/CAPEX vs policy R_full), energy (min-max over candidates),
+                         stability (condition / failure rule),
                          urgency (life-state rule, services.asset_rules) — then weighted by the investment policy.
 Limits (shown on screen): KEEP assumes the asset keeps running at today's cost (failure/downtime cost not priced);
 urgency uses design life only (no regulatory inspection data yet).
@@ -21,6 +22,9 @@ ENGINE_VERSION = "analyst-0.1"
 KEEP, SAME, HIGH_EFF = "현행 유지", "동일 사양 교체", "고효율 교체"
 SCENARIOS = ["비관", "기준", "낙관"]
 SUBSCORES = ["economics", "energy", "stability", "urgency"]
+# Phase 7-5: evaluation status — only READY assets enter the priority ranking and budget allocation
+NEED_CAPEX, WAITING, READY = "투자비 입력 필요", "분석 대기", "투자 우선순위 평가 가능"
+STATUSES = [READY, WAITING, NEED_CAPEX]
 
 
 def _na(v) -> bool:
@@ -138,19 +142,53 @@ def urgency_score(age, life) -> float | None:
     return None
 
 
+def economics_score(npv, capex, full_ratio) -> float | None:
+    """Phase 7-5 D1 (approved 2026-12-14): 100 × min((NPV / CAPEX) / full_ratio, 1).
+    NPV ≤ 0 → 0. CAPEX missing or ≤ 0, NPV missing, or full_ratio missing / ≤ 0 → None (not scored).
+    full_ratio is a policy value (투자 정책 'economics_full_ratio'); it is never assumed here."""
+    if _na(npv) or _na(capex) or _na(full_ratio):
+        return None
+    capex, npv, full_ratio = float(capex), float(npv), float(full_ratio)
+    if capex <= 0 or full_ratio <= 0:
+        return None
+    if npv <= 0:
+        return 0.0
+    return 100.0 * min(npv / capex / full_ratio, 1.0)
+
+
+def evaluation_status(asset: dict, r_full) -> dict:
+    """투자비 입력 필요 (no replacement cost / capex estimate) → 분석 대기 (other required input or R_full missing)
+    → 투자 우선순위 평가 가능. `missing` lists every gap, whatever the status."""
+    missing = []
+    if _na(asset.get("replacement_cost")) and _na(asset.get("capex_estimate")):
+        missing.append("교체비 또는 투자비 추정")
+    for f, lab in [("install_year", "설치연도"), ("design_life_years", "내용연수"), ("condition_score", "상태 점수"),
+                   ("annual_energy_cost", "연간 에너지비")]:
+        if _na(asset.get(f)):
+            missing.append(lab)
+    if _na(r_full) or float(r_full) <= 0:
+        missing.append("경제성 만점 기준값 (투자 정책, 미설정)")
+    if "교체비 또는 투자비 추정" in missing:
+        status = NEED_CAPEX
+    elif missing:
+        status = WAITING
+    else:
+        status = READY
+    return {"status": status, "missing": missing}
+
+
 def rank(cands: list[dict], weights: dict) -> list[dict]:
-    """cands: id + raw economics (NPV), energy (saving), stability, urgency (0~100) — any may be None.
-    economics/energy are min-max scaled over the candidates (one distinct value → 100).
-    Missing sub-scores are excluded and the remaining weights renormalised (listed in `excluded`)."""
-    def scale(key):
-        vals = [c[key] for c in cands if not _na(c.get(key))]
-        lo, hi = (min(vals), max(vals)) if vals else (0, 0)
-        return {c["id"]: (None if _na(c.get(key)) else (100.0 if hi == lo else (c[key] - lo) / (hi - lo) * 100))
-                for c in cands}
-    sc = {"economics": scale("economics"), "energy": scale("energy")}
+    """cands: id + economics (absolute 0~100 score from economics_score), energy (saving, raw), stability, urgency (0~100).
+    Energy is min-max scaled over the candidates (one distinct value → 100) — unchanged from 7-4.
+    Missing sub-scores are excluded and the remaining weights renormalised (listed in `excluded`); with the 7-5
+    evaluation status, ranked (READY) assets always have all four."""
+    vals = [c["energy"] for c in cands if not _na(c.get("energy"))]
+    lo, hi = (min(vals), max(vals)) if vals else (0, 0)
     out = []
     for c in cands:
-        s = {"economics": sc["economics"][c["id"]], "energy": sc["energy"][c["id"]],
+        e = c.get("energy")
+        s = {"economics": None if _na(c.get("economics")) else float(c["economics"]),
+             "energy": None if _na(e) else (100.0 if hi == lo else (e - lo) / (hi - lo) * 100),
              "stability": None if _na(c.get("stability")) else float(c["stability"]),
              "urgency": None if _na(c.get("urgency")) else float(c["urgency"])}
         used = {k: float(weights[k]) for k in SUBSCORES if s[k] is not None}
