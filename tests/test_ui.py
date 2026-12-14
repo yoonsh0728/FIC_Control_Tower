@@ -236,12 +236,39 @@ def test_settings_version_compare_renders(app):
 
 
 def test_ai_analyst_page_and_save(app):
+    import config
+    from services import investment_policy as ip          # Phase 7-5: ranking needs the economics full-score ratio
+    ip.save(dict(name="t", weights=config.POLICY_DEFAULTS["weights"], efficiency_gain=0.1, economics_full_ratio=1.0,
+                 effective_from="2027-01-01"), app)
     at = run("pages/07_ai_investment_analyst.py")
     assert not at.exception, [e.value for e in at.exception]
     assert any("계산 결과" in m.body for m in at.markdown)
     next(b for b in at.button if b.label == "제안으로 저장 (승인 대기)").click().run()
     assert not at.exception, [e.value for e in at.exception]
     assert len(db.list_ai_runs("E03", path=app)) == 1 and len(db.list_ai_recommendations(path=app)) > 0
+
+
+def test_ai_analyst_unset_r_full_shows_status_lists(app):
+    at = run("pages/07_ai_investment_analyst.py")
+    assert not at.exception, [e.value for e in at.exception]
+    body = " ".join(m.body for m in at.markdown) + " ".join(str(c.body) for c in at.caption)
+    assert "만점 기준값" in body
+
+
+def test_settings_policy_saves_r_full(app):
+    at = run("pages/08_settings.py")
+    form = [n for n in at.number_input if "st_policy" in str(n.form_id)]
+    next(n for n in form if n.label.startswith("경제성 만점 기준값")).set_value(1.0)
+    next(t for t in at.text_input if t.label == "정책명 *" and "st_policy" in str(t.form_id)).set_value("r")
+    next(b for b in at.button if b.label == "새 정책 저장").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    from services import investment_policy as ip
+    assert ip.current(app)["economics_full_ratio"] == 1.0
+
+
+def test_lcc_new_study_period_select(app):
+    at = run("pages/03_investment_planning.py")
+    assert any(s.label == "분석기간 (년)" and "ip_lcc_new" in str(s.form_id) for s in at.selectbox)
 
 
 def test_lcc_study_defaults_to_common_basis(app):

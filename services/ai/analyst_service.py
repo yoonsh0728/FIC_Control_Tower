@@ -42,8 +42,8 @@ def _failures_per_year(ev: pd.DataFrame, history_years: int):
 
 def _verdict(row) -> str:
     """Rule-based one-liner (no LLM)."""
-    if row["sufficiency"] == "낮음":
-        return "판단 보류 — 필수 데이터 미입력"
+    if row["status"] != an.READY:
+        return f"{row['status']} — " + ", ".join(row["missing"])
     best, npv = row.get("best"), row.get("npv")
     if best is None:
         return "교체 대안 산정 불가 — 교체비 미입력"
@@ -97,9 +97,13 @@ def run(path=None, current_year: int | None = None, save: bool = False, basis: d
                    capex=None if best is None else next(x.initial_capex for x in alts if x.label == best),
                    scenarios=e["scenarios"], energy_saving_y1=e["energy_saving_y1"],
                    stability=stab, urgency=urg, total=None, rank=None, scores=None, excluded=None)
+        st = an.evaluation_status(r, policy.get("economics_full_ratio"))
+        row.update(status=st["status"], missing=st["missing"],
+                   economics_score=an.economics_score(row["npv"], row["capex"], policy.get("economics_full_ratio")))
         rows.append(row)
-        if s["level"] != suf.LOW:
-            cands.append(dict(id=eid, economics=row["npv"], energy=row["energy_saving_y1"], stability=stab, urgency=urg))
+        if st["status"] == an.READY:          # Phase 7-5: only fully evaluable assets are ranked
+            cands.append(dict(id=eid, economics=row["economics_score"], energy=row["energy_saving_y1"], stability=stab,
+                              urgency=urg))
     ranked = {c["id"]: c for c in an.rank(cands, policy["weights"])}
     for row in rows:
         c = ranked.get(row["id"])
@@ -124,7 +128,7 @@ def _save(res: dict, cy: int, path) -> int:
     basis, policy = res["basis"], res["policy"]
     bdict = {**eb.as_dict(basis["assumptions"]), "version": basis["version"], "scenarios": basis["scenarios"]}
     pdict = {"version": policy["version"], "weights": policy["weights"], "efficiency_gain": policy["efficiency_gain"],
-             "annual_budget": policy["annual_budget"]}
+             "annual_budget": policy["annual_budget"], "economics_full_ratio": policy.get("economics_full_ratio")}
     ranked = [r for r in res["rows"] if r["total"] is not None]
     run_id = db.record_ai_run(an.ENGINE, an.ENGINE_VERSION, inputs={"current_year": cy, "economic_basis": bdict,
                                                                     "policy": pdict},
@@ -143,7 +147,9 @@ def _save(res: dict, cy: int, path) -> int:
                                  "irr_pct": r["irr_pct"], "scenarios": r["scenarios"], "energy_saving_y1": r["energy_saving_y1"],
                                  "efficiency_gain": r["gain"], "efficiency_gain_source": r["gain_source"],
                                  "life_state": r["life_state"], "sub_scores": r["scores"], "excluded": r["excluded"],
-                                 "sufficiency": r["sufficiency"], "notes": r["notes"]}},
+                                 "sufficiency": r["sufficiency"], "notes": r["notes"], "status": r["status"],
+                                 "economics_score_rule": "100 × min((NPV/투자비) / 경제성 만점 기준값, 1), NPV ≤ 0 → 0",
+                                 "capex": r["capex"]}},
             narrative=None, confidence=r["sufficiency"]), path)
     return run_id
 

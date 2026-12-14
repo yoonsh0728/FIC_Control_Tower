@@ -37,6 +37,7 @@ def _from_row(r: dict | None) -> dict:
     if r is None:
         return {"version": None, "name": d["name"], "source": "기본값 (미설정)", "weights": dict(d["weights"]),
                 "efficiency_gain": float(d["assumptions"]["efficiency_gain"]), "annual_budget": d["annual_budget"],
+                "economics_full_ratio": d["assumptions"].get("economics_full_ratio"),
                 "assumptions": dict(d["assumptions"]), "row": None}
     w = json.loads(r["weights_json"]) if r.get("weights_json") else dict(d["weights"])
     asm = dict(d["assumptions"])
@@ -45,7 +46,8 @@ def _from_row(r: dict | None) -> dict:
     b = r.get("annual_budget")
     b = None if b is None or (isinstance(b, float) and b != b) else float(b)
     return {"version": int(r["id"]), "name": r["name"], "source": "설정", "weights": w,
-            "efficiency_gain": float(asm["efficiency_gain"]), "annual_budget": b, "assumptions": asm, "row": r}
+            "efficiency_gain": float(asm["efficiency_gain"]), "annual_budget": b,
+            "economics_full_ratio": asm.get("economics_full_ratio"), "assumptions": asm, "row": r}
 
 
 def current(path=None) -> dict:
@@ -82,9 +84,20 @@ def save(data: dict, path=None) -> int:
         raise db.ValidationError("'고효율 교체 효율 개선률' 은(는) 숫자여야 합니다.")
     if not 0 <= g < 0.9:
         raise db.ValidationError("'고효율 교체 효율 개선률' 은(는) 0%~90% 범위여야 합니다.")
+    rf = data.get("economics_full_ratio")
+    if rf in (None, "") or (isinstance(rf, float) and rf != rf):
+        rf = None
+    else:
+        try:
+            rf = float(rf)
+        except (TypeError, ValueError):
+            raise db.ValidationError("'경제성 만점 기준값' 은(는) 숫자여야 합니다.")
+        if rf <= 0:
+            raise db.ValidationError("'경제성 만점 기준값' 은(는) 0보다 커야 합니다.")
     asm = dict(config.POLICY_DEFAULTS["assumptions"])
     asm.update(data.get("assumptions") or {})
     asm["efficiency_gain"] = g
+    asm["economics_full_ratio"] = rf
     return db.add_investment_policy(dict(name=data.get("name"), annual_budget=data.get("annual_budget"),
                                          risk_tolerance=data.get("risk_tolerance"), weights_json=data["weights"],
                                          assumptions_json=asm, mandatory_rules=data.get("mandatory_rules"),
@@ -96,5 +109,7 @@ def label(cur: dict) -> str:
     w = cur["weights"]
     v = f"v{cur['version']}" if cur["version"] else "기본값"
     b = f"{cur['annual_budget']:,.0f}백만원" if cur["annual_budget"] is not None else "미설정"
+    rf = cur.get("economics_full_ratio")
+    rf = "미설정" if rf is None else f"{rf:g}"
     return (f"투자 정책 {v} · 경제성 {w['economics']:g} / 에너지 {w['energy']:g} / 안정성 {w['stability']:g} / "
-            f"긴급성 {w['urgency']:g} · 고효율 개선률 {cur['efficiency_gain']*100:.0f}% · 연간 예산 {b}")
+            f"긴급성 {w['urgency']:g} · 경제성 만점 기준값(NPV÷투자비) {rf} · 고효율 개선률 {cur['efficiency_gain']*100:.0f}% · 연간 예산 {b}")

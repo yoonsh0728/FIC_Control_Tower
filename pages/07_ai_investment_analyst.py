@@ -45,12 +45,17 @@ if not rows:
     st.stop()
 
 ranked = [r for r in rows if r["rank"] is not None]
-low = [r for r in rows if r["sufficiency"] == "낮음"]
+need_capex = [r for r in rows if r["status"] == an.NEED_CAPEX]
+waiting = [r for r in rows if r["status"] == an.WAITING]
 pos = [r for r in ranked if r["npv"] is not None and r["npv"] > 0]
 b = res["policy"]["annual_budget"]
+if res["policy"].get("economics_full_ratio") is None:
+    st.warning("경제성 만점 기준값(NPV÷투자비)이 투자 정책에 설정되지 않아 경제성 점수와 우선순위를 산정하지 않았습니다. "
+               "Settings (공통 설정) › Investment Policy 에서 설정하세요. 대안별 NPV·IRR 계산 결과는 아래 목록과 근거 상세에서 볼 수 있습니다.")
 kpi_row([
-    {"label": "Ranked (평가 설비)", "value": len(ranked), "sub": f"전체 {len(rows)}개"},
-    {"label": "Data Low (판단 보류)", "value": len(low), "unit": "개", "tone": "bad" if low else None, "sub": "필수 데이터 미입력"},
+    {"label": "Ranked (평가 가능)", "value": len(ranked), "sub": f"전체 {len(rows)}개 중 우선순위 평가 대상"},
+    {"label": "Need CAPEX (투자비 입력 필요)", "value": len(need_capex), "unit": "개", "tone": "bad" if need_capex else None,
+     "sub": f"분석 대기 {len(waiting)}개"},
     {"label": "NPV > 0 (경제성 있음)", "value": len(pos), "unit": "개", "sub": "현행 유지 대비"},
     {"label": "Annual Budget (연간 예산)", "value": "미설정" if b is None else f"{b:,.0f}", "unit": "" if b is None else config.MONEY_UNIT,
      "sub": "Settings 에서 설정" if b is None else "누적 투자비 비교는 참고용"},
@@ -72,27 +77,36 @@ with tab_rank:
         **{LAB[k]: (None if not r["scores"] or r["scores"][k] is None else round(r["scores"][k], 1)) for k in an.SUBSCORES},
         "총점": _v(r["total"]), "누적 투자비": r["cum_capex"],
         "예산 내": None if r["within_budget"] is None else ("예" if r["within_budget"] else "초과"),
-        "규칙 판정": r["verdict"]} for r in rows])
-    if b is None:
+        "규칙 판정": r["verdict"]} for r in ranked])
+    if tbl.empty:
+        st.info("우선순위 평가 가능 설비가 없습니다. 아래 '평가 전 설비' 목록에서 필요한 입력을 확인하세요.")
+    elif b is None:
         tbl = tbl.drop(columns=["예산 내"])
     from components.policy_view import _clean
     tbl = _clean(tbl)
-    st.dataframe(tbl, hide_index=True, use_container_width=True,
-                 column_config={c: MONEY for c in ("투자비", "NPV 비관", "NPV 기준", "NPV 낙관", "1년차 에너지 절감", "누적 투자비")})
+    if len(tbl):
+        st.dataframe(tbl, hide_index=True, use_container_width=True,
+                     column_config={c: MONEY for c in ("투자비", "NPV 비관", "NPV 기준", "NPV 낙관", "1년차 에너지 절감", "누적 투자비")})
     w = res["policy"]["weights"]
-    st.markdown('<div class="note">총점 = Σ(세부 점수 × 정책 가중치) / Σ(사용된 가중치) · 가중치 '
+    rf = res["policy"].get("economics_full_ratio")
+    st.markdown('<div class="note">총점 = Σ(세부 점수 × 정책 가중치) / Σ(가중치) · 가중치 '
                 + " · ".join(f"{LAB[k]} {w[k]:g}%" for k in an.SUBSCORES)
-                + '<br>경제성·에너지 점수는 평가 설비 간 최소-최대 환산(0~100). 운영 안정성 = max((상태점수−1)/4, 연 고장횟수/'
+                + '<br>경제성 = 100 × min((NPV÷투자비) ÷ 만점 기준값 ' + ("미설정" if rf is None else f"{rf:g}")
+                + ', 1), NPV ≤ 0 이면 0점 (설비 자체 값으로 산정, 다른 설비와 비교하지 않음). 에너지 점수는 평가 설비 간 최소-최대 환산(0~100). 운영 안정성 = max((상태점수−1)/4, 연 고장횟수/'
                 + f'{res["policy"]["assumptions"].get("failure_per_year_full_score", 2)}회) × 100. 긴급성 = 내용연수 초과 100 · 임박 70 · 정상 경과율×50 '
                 '(법규 점검 데이터는 아직 없음 <span class="tag">추가 검증 필요</span>). 데이터가 없는 세부 점수는 제외하고 나머지 가중치로 재계산합니다. '
                 '<br>한계: 현행 유지 대안은 고장·정지 비용을 금액으로 반영하지 않습니다 (운영 안정성·긴급성 점수로 별도 반영). '
                 '고효율 교체 투자비는 견적이 없으면 동일 사양 교체비와 같다고 가정합니다.</div>', unsafe_allow_html=True)
-    if low:
-        section("Data Needed (판단 보류 설비)", "아래 데이터를 입력하면 평가됩니다")
-        st.dataframe(pd.DataFrame([{"설비": r["name"], "사업장": r["site_name"], "필요 데이터": ", ".join(r["needs"])} for r in low]),
-                     hide_index=True, use_container_width=True)
+    pending = need_capex + waiting
+    if pending:
+        section("Not Yet Evaluated (평가 전 설비)", "순위에 넣지 않고 따로 관리합니다 — 입력하면 평가됩니다")
+        from components.policy_view import _clean
+        st.dataframe(_clean(pd.DataFrame([{"상태": r["status"], "설비": r["name"], "사업장": r["site_name"],
+                                           "필요 입력": ", ".join(r["missing"]),
+                                           "계산된 NPV (참고)": _v(r["npv"]), "최적 교체 대안": r["best"]} for r in pending])),
+                     hide_index=True, use_container_width=True, column_config={"계산된 NPV (참고)": MONEY})
     c1, c2 = st.columns([1, 3])
-    if c1.button("제안으로 저장 (승인 대기)", type="primary", key="ai_save"):
+    if c1.button("제안으로 저장 (승인 대기)", type="primary", key="ai_save", disabled=not ranked):
         out = svc.run(current_year=CY, save=True)
         st.session_state["flash"] = (f"실행 기록 #{out['run_id']} · 제안 {sum(1 for r in out['rows'] if r['total'] is not None)}건 저장 "
                                      "(이전 미결 제안은 '대체됨' 처리)")
@@ -109,7 +123,7 @@ with tab_detail:
         {"label": "최적 교체 대안", "value": r["best"] or "—", "sub": "NPV " + ("—" if r["npv"] is None else f"{r['npv']:,.0f}")},
         {"label": "총점", "value": "—" if r["total"] is None else f"{r['total']:.1f}", "sub": f"순위 {r['rank'] or '—'}"},
     ])
-    st.markdown(f"**규칙 판정:** {r['verdict']}")
+    st.markdown(f"**평가 상태:** {r['status']} · **규칙 판정:** {r['verdict']}")
     if r["needs"]:
         st.caption("보완 데이터: " + ", ".join(r["needs"]))
     section("1. 효율 개선률", r["gain_source"])
