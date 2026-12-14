@@ -14,6 +14,7 @@ MENU = [
     ("pages/06_facility_lifecycle.py", "Facility Lifecycle", "설비·운영 관리"),
     ("pages/07_ai_investment_analyst.py", "AI Investment Analyst", "AI 투자분석"),
     ("pages/08_settings.py", "Settings", "공통 설정"),
+    ("pages/09_validation.py", "Validation", "판단 검증"),
 ]
 
 

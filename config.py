@@ -133,3 +133,9 @@ POLICY_DEFAULTS = dict(name="기본 정책 (2026-12-14 결정)", annual_budget=N
                                     "economics_full_ratio": None,
                                     # Phase 7-5 D5: 실측 고장 이력이 이 연도 수 이상일 때만 현행 유지 대안에 고장·정지 비용 반영
                                     "failure_cost_min_years": 3})
+
+# ------------------------------------------------------------------ Phase 8-2: validation thresholds (not yet decided)
+# Proposed only after real data has been seen (design 2026-12-14, P6). None → '기준 미설정', nothing is judged.
+VALIDATION_DEFAULTS = {"yoy_change_pct": None,     # 전년 대비 변화율이 이 값(%) 이상이면 '급변'으로 표시
+                       "min_ready_pct": None}      # 데이터가 갖춰진 설비 비율이 이 값(%) 이상이면 '검증 시작 가능'
+
