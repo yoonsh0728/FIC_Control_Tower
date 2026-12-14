@@ -11,6 +11,7 @@ from components.format import krw, num
 from components.kpi_cards import kpi_row
 from components.sidebar import demo_tag, section
 from database import db
+from services import economic_basis as eb
 from services import lcc_calculator as L
 from services import lcc_service, report_generator
 
@@ -52,13 +53,15 @@ def render(key: str = "lcc", project_id: int | None = None):
         c1, c2, c3 = st.columns(3)
         title = c1.text_input("분석 건명 *")
         site = c2.selectbox("사업장 *", sites.id, format_func=lambda i: sites.set_index("id").name[i]) if len(sites) else None
-        years = c3.number_input("분석기간 (년)", 1, 60, 20)
+        cb = eb.current()["assumptions"]          # 기본값 = 공통 경제성 기준 (미설정이면 엔진 기본값 20년·6%·2%·3%·2.5%)
+        years = c3.number_input("분석기간 (년)", 1, 60, int(cb.analysis_years))
         d1, d2, d3, d4, d5 = st.columns(5)
-        disc = d1.number_input("할인율 (%)", 0.0, 50.0, 6.0, step=0.5)
-        infl = d2.number_input("물가상승률 (%)", -10.0, 50.0, 2.0, step=0.5)
-        ee = d3.number_input("에너지 단가 상승률 (%)", -10.0, 50.0, 3.0, step=0.5)
-        me = d4.number_input("유지관리비 상승률 (%)", -10.0, 50.0, 2.5, step=0.5)
-        basis = d5.selectbox("금액 기준", ["nominal", "real"], format_func=lambda b: "명목 (Nominal)" if b == "nominal" else "실질 (Real)")
+        disc = d1.number_input("할인율 (%)", 0.0, 50.0, round(cb.discount_rate * 100, 4), step=0.5)
+        infl = d2.number_input("물가상승률 (%)", -10.0, 50.0, round(cb.inflation_rate * 100, 4), step=0.5)
+        ee = d3.number_input("에너지 단가 상승률 (%)", -10.0, 50.0, round(cb.energy_escalation * 100, 4), step=0.5)
+        me = d4.number_input("유지관리비 상승률 (%)", -10.0, 50.0, round(cb.maintenance_escalation * 100, 4), step=0.5)
+        basis = d5.selectbox("금액 기준", ["nominal", "real"], index=0 if cb.basis == "nominal" else 1,
+                             format_func=lambda b: "명목 (Nominal)" if b == "nominal" else "실질 (Real)")
         if st.form_submit_button("분석 건 등록", type="primary"):
             try:
                 new = db.upsert_lcc_study(dict(title=title, site_id=site, project_id=project_id, analysis_years=years,
@@ -75,6 +78,14 @@ def _study_detail(sid: int, key: str, sites, projects):
     stdy, a, s, rows = an["study"], an["assumptions"], an["summary"], an["rows"]
     st.markdown(f'#### {stdy["title"]} {demo_tag(stdy["is_demo"])}', unsafe_allow_html=True)
     st.caption(f"사업장 {stdy['site_name']} · 투자사업 {stdy['project_name'] or '—'} · 설비 {stdy['equipment_name'] or '—'}")
+    cur = eb.current()
+    diff = eb.differences(a, cur)
+    if diff:
+        st.markdown('<div class="note">이 분석은 자체 분석 조건을 사용합니다. 공통 경제성 기준'
+                    f'{" v" + str(cur["version"]) if cur["version"] else "(기본값)"}과 다른 항목: ' + ", ".join(diff) + '</div>',
+                    unsafe_allow_html=True)
+    else:
+        st.caption("분석 조건 = " + eb.label(cur))
 
     t_res, t_cf, t_sens, t_in, t_set = st.tabs(["Results (결과 요약)", "Cash Flow (연도별 현금흐름)", "Sensitivity (민감도)", "Alternatives (대안 입력)", "Assumptions (분석 조건)"])
 

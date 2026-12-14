@@ -189,3 +189,20 @@ def test_menu_labels_final_names(app):
     assert labels[:6] == [label for _, label, _ in NAV]
     assert "Facility Portfolio" not in " ".join(m.value for m in at.markdown)
     assert any("Facility Intelligence" in m.value for m in at.markdown)      # page title
+
+
+def test_economic_basis_tab_saves_version(app):
+    at = run("pages/03_investment_planning.py")
+    assert any("전사 공통 기준" in m.body for m in at.markdown)
+    btn = next(b for b in at.button if b.label == "새 버전 저장")
+    rate = next(n for n in at.number_input if n.label == "할인율 (%)" and "ip_basis" in str(n.form_id))
+    rate.set_value(7.5)
+    btn.click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    cur = db.list_economic_basis(app)
+    assert len(cur) == 1 and cur.iloc[0].discount_rate == pytest.approx(0.075)
+
+
+def test_alternatives_cross_check_rendered(app):
+    at = run("pages/03_investment_planning.py")
+    assert any(e.label.startswith("Engine Cross-check") for e in at.expander)
