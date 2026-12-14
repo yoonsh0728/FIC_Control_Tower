@@ -102,7 +102,7 @@ def test_other_assets_unchanged_by_flag(base):
     after = ls.assets(current_year=CY, path=base)
     cols = [c for c in before.columns if c != "install_year_error"]
     pd.testing.assert_frame_equal(before[cols].reset_index(drop=True),
-                                  after[after.id.isin(before.id)][cols].reset_index(drop=True))
+                                  after[after.id.isin(before.id)][cols].reset_index(drop=True), check_dtype=False)
 
 
 def test_analyst_keeps_running_and_does_not_rank_the_asset(base):

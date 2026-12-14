@@ -71,6 +71,9 @@ def run(path=None, current_year: int | None = None, save: bool = False, basis: d
     rows, cands = [], []
     for r in A.to_dict("records"):
         eid = int(r["id"])
+        bad_year = bool(r.get("install_year_error"))
+        if bad_year:                       # install year after this year (stored before the input rule): treated as unusable
+            r = dict(r, install_year=None)
         ev = events[events.equipment_id == eid] if len(events) else events
         rd = readings[readings.equipment_id == eid] if len(readings) else readings
         s = suf.assess(r, crit.get(eid), ev, rd)
@@ -99,7 +102,9 @@ def run(path=None, current_year: int | None = None, save: bool = False, basis: d
                    scenarios=e["scenarios"], energy_saving_y1=e["energy_saving_y1"],
                    stability=stab, urgency=urg, total=None, rank=None, scores=None, excluded=None, failure=fail)
         st = an.evaluation_status(r, policy.get("economics_full_ratio"))
-        row.update(status=st["status"], missing=st["missing"],
+        if bad_year:
+            st["missing"] = [ar.INSTALL_YEAR_ISSUE if m == "설치연도" else m for m in st["missing"]]
+        row.update(status=st["status"], missing=st["missing"], install_year_error=bad_year,
                    economics_score=an.economics_score(row["npv"], row["capex"], policy.get("economics_full_ratio")))
         rows.append(row)
         if st["status"] == an.READY:          # Phase 7-5: only fully evaluable assets are ranked

@@ -13,6 +13,7 @@ from components.sidebar import demo_tag, page_header, section, setup_page
 from database import db
 from components.basis_view import basis_inputs
 from services import economic_basis as eb
+from services import asset_rules as ar
 from services import utility_calculator as uc
 
 setup_page("Engineering Review")
@@ -220,9 +221,14 @@ with tab_equip:
         rows = []
         for x in eq.itertuples():
             nn = lambda v: None if v is None or (isinstance(v, float) and v != v) else v
-            a = uc.equipment_assessment(nn(x.existing_capacity), nn(x.required_capacity), nn(x.install_year),
+            bad_year = ar.future_install(nn(x.install_year), THIS_YEAR)   # stored before the input rule: not used
+            a = uc.equipment_assessment(nn(x.existing_capacity), nn(x.required_capacity),
+                                        None if bad_year else nn(x.install_year),
                                         nn(x.design_life_years), nn(x.condition_score), nn(x.capex_estimate),
                                         nn(x.expected_savings), THIS_YEAR)
+            if bad_year:
+                a["need"] = ar.INSTALL_YEAR_ISSUE
+                a["reasons"] = [f"설치연도 {int(nn(x.install_year))} > 현재 연도 {THIS_YEAR}"] + a["reasons"]
             rows.append({"id": x.id, "분류": x.type_name, "핵심": "●" if x.is_core else "", "설비명": x.name,
                          "기존 용량": x.existing_capacity, "필요 용량": x.required_capacity, "단위": x.capacity_unit,
                          "용량 부족": a["capacity_gap"] if (a["capacity_gap"] or 0) > 0 else None,
@@ -291,8 +297,10 @@ with tab_equip:
         ec = c1.number_input("기존 설비 용량", min_value=0.0, value=nv(x.get("existing_capacity")), placeholder="—")
         rc = c2.number_input("필요 설비 용량", min_value=0.0, value=nv(x.get("required_capacity")), placeholder="—")
         cond = score_select(c3, "Condition (설비 상태: 1 양호 ~ 5 불량)", x.get("condition_score"))
-        yr = c1.number_input("Install Year (설치연도)", min_value=1950, max_value=2100, value=opt_int(x.get("install_year")),
-                             placeholder=UNKNOWN_HINT, help="모르면 비워 두세요 — 잔존수명은 '판단불가'로 표시됩니다")
+        yr = c1.number_input("Install Year (설치연도)", min_value=1950, max_value=2100,
+                             value=opt_int(x.get("install_year")), placeholder=UNKNOWN_HINT,
+                             help=f"허용 범위 1950~{THIS_YEAR}년 (현재 연도보다 늦은 설치연도는 저장되지 않습니다). "
+                                  "모르면 비워 두세요 — 잔존수명은 '판단불가'로 표시됩니다")
         life = c2.number_input("Design Life (내용연수, 년)", min_value=1, max_value=60, value=opt_int(x.get("design_life_years")),
                                placeholder=UNKNOWN_HINT, help="모르면 비워 두세요 — 잔존수명은 '판단불가'로 표시됩니다")
         st.markdown(f'<div class="field-l">투자 경제성 ({config.MONEY_LABEL}) — 미확정은 비워두세요</div>', unsafe_allow_html=True)

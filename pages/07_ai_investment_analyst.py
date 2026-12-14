@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 import config
+from components.data_issues import install_year_warning
 from components.kpi_cards import kpi_row
 from components.sidebar import global_filter, page_header, section, setup_page
 from database import db
@@ -47,6 +48,7 @@ if not rows:
     st.info("선택한 범위에 설비가 없습니다.")
     st.stop()
 
+install_year_warning([r["name"] for r in rows if r.get("install_year_error")])
 ranked = [r for r in rows if r["rank"] is not None]
 need_capex = [r for r in rows if r["status"] == an.NEED_CAPEX]
 waiting = [r for r in rows if r["status"] == an.WAITING]

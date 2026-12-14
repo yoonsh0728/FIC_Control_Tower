@@ -27,3 +27,18 @@ def life_state(age: int | None, life: int | None) -> str:
     if remaining * 5 <= int(life):          # remaining ≤ 0.2 × life, exact in integers
         return NEAR
     return NORMAL
+
+
+# ------------------------------------------------------------------ install year after the current year (2026-12-14, A)
+INSTALL_YEAR_ISSUE = "설치연도 확인 필요 (현재 연도 초과)"
+
+
+def future_install(install_year, current_year: int) -> bool:
+    """True when a stored install year is after the current year. Input and import refuse such a year; rows stored
+    earlier are flagged and left out of age-based calculations (the calculators themselves are unchanged)."""
+    if install_year is None or (isinstance(install_year, float) and install_year != install_year):
+        return False
+    try:
+        return int(install_year) > int(current_year)
+    except (TypeError, ValueError):
+        return False

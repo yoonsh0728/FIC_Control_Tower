@@ -6,6 +6,7 @@ from datetime import date
 import pandas as pd
 
 from database import db
+from services import asset_rules as ar
 from services import lifecycle_calculator as lc
 
 
@@ -23,7 +24,8 @@ def assets(site_ids=None, current_year: int | None = None, path=None) -> pd.Data
     rows = []
     for r in eq.itertuples():
         p = plans.loc[r.id] if r.id in plans.index else None
-        a = lc.asset_lifecycle(r.install_year, r.design_life_years, r.condition_score, cy,
+        bad_year = ar.future_install(r.install_year, cy)      # stored before the input rule: flagged, not used for age
+        a = lc.asset_lifecycle(None if bad_year else r.install_year, r.design_life_years, r.condition_score, cy,
                                criticality=None if p is None else p.criticality,
                                plan_year=None if p is None else p.planned_year,
                                plan_cost=None if p is None else p.estimated_cost,
@@ -33,7 +35,7 @@ def assets(site_ids=None, current_year: int | None = None, path=None) -> pd.Data
             om_amt = r.annual_maintenance_cost
         a.update(id=r.id, strategy=None if p is None else p.strategy, plan_status=None if p is None else p.status,
                  project_name=None if p is None else p.project_name, rationale=None if p is None else p.rationale,
-                 annual_om=om_amt, om_ratio=lc.om_ratio(om_amt, a["cost"]))
+                 annual_om=om_amt, om_ratio=lc.om_ratio(om_amt, a["cost"]), install_year_error=bad_year)
         rows.append(a)
     return eq.merge(pd.DataFrame(rows), on="id")
 

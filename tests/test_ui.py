@@ -366,8 +366,9 @@ def test_validation_page_real_only_empty_state(app):
 def test_validation_page_with_demo_and_real_data(app):
     s = db.list_sites(path=app).iloc[0]
     t = db.list_lookup("equipment_types", app).iloc[0]
-    db.upsert_equipment(dict(site_id=int(s.id), type_id=int(t.id), name="실제 설비 UI", capacity_unit="RT",
-                             install_year=2030, design_life_years=20), path=app)
+    eid = db.upsert_equipment(dict(site_id=int(s.id), type_id=int(t.id), name="실제 설비 UI", capacity_unit="RT",
+                                   install_year=2010, design_life_years=20), path=app)
+    db.execute("UPDATE equipment_systems SET install_year=2099 WHERE id=?", (eid,), app)   # stored before the input rule
     at = run("pages/09_validation.py")
     assert [t.label for t in at.tabs] == ["Completeness (입력률)", "Measured Share (실측 비율)", "History (이력 기간)",
                                           "Anomalies (이상값)", "Readiness (판단 가능 비율)"]
@@ -393,3 +394,14 @@ def test_pages_survive_stored_future_install_year(app, page):
     at = run(page)
     if page in ("pages/06_facility_lifecycle.py", "pages/07_ai_investment_analyst.py", "pages/09_validation.py"):
         assert any("설치연도" in w.value and "Validation" in w.value for w in at.warning)
+
+
+def test_lifecycle_change_log_with_insert_and_update(app):
+    """Change log (Asset History) with an INSERT row (no 'before') next to an UPDATE row: missing JSON comes back as
+    NaN with pandas string columns and must not stop the Facility Lifecycle page."""
+    s = db.list_sites(path=app).iloc[0]
+    t = db.list_lookup("equipment_types", app).iloc[0]
+    d = dict(site_id=int(s.id), type_id=int(t.id), name="이력 확인 설비", capacity_unit="RT", install_year=2010)
+    eid = db.upsert_equipment(d, path=app)
+    db.upsert_equipment(dict(d, condition_score=4), equip_id=eid, path=app)
+    run("pages/06_facility_lifecycle.py")
