@@ -14,6 +14,8 @@ from services import economic_basis as eb
 from services import investment_policy as ip
 from services.ai import analyst as an
 from services.ai import analyst_service as svc
+from services.ai import budget as bg
+from services.ai import budget_service as bsvc
 
 setup_page("AI Investment Analyst")
 page_header("AI Investment Analyst", "설비별 교체 대안을 만들고 공통 기준으로 경제성을 계산해, 투자 정책 가중치로 우선순위를 제안합니다",
@@ -61,7 +63,8 @@ kpi_row([
      "sub": "Settings 에서 설정" if b is None else "누적 투자비 비교는 참고용"},
 ])
 
-tab_rank, tab_detail, tab_saved = st.tabs(["Priority (우선순위)", "Evidence (근거 상세)", "Proposals (저장된 제안)"])
+tab_rank, tab_detail, tab_budget, tab_saved = st.tabs(["Priority (우선순위)", "Evidence (근거 상세)", "Budget (예산 최적화)",
+                                                       "Proposals (저장된 제안)"])
 
 
 def _v(x, d=1):
@@ -142,9 +145,10 @@ with tab_detail:
     st.write(r["gain_detail"])
     section("2. 대안 (LCC 엔진, 현행 유지 대비)", eb.label(res["basis"]))
     if r["alternatives"]:
-        st.dataframe(pd.DataFrame([{"대안": k, "연간 에너지비": v["annual_energy_cost"], "LCC": v["lcc"], "NPV": v["npv"],
+        from components.policy_view import _clean
+        st.dataframe(_clean(pd.DataFrame([{"대안": k, "연간 에너지비": v["annual_energy_cost"], "LCC": v["lcc"], "NPV": v["npv"],
                                     "IRR(%)": v["irr_pct"], "단순 회수(년)": v["simple_payback"], "할인 회수(년)": v["discounted_payback"],
-                                    "비고": " · ".join(v["notes"])} for k, v in r["alternatives"].items()]).round(1),
+                                    "비고": " · ".join(v["notes"])} for k, v in r["alternatives"].items()]).round(1)),
                      hide_index=True, use_container_width=True, column_config={c: MONEY for c in ("연간 에너지비", "LCC", "NPV")})
     for n in r["notes"]:
         st.caption("· " + n)
@@ -166,6 +170,65 @@ with tab_detail:
     st.caption(" · ".join(svc.SOURCES))
     section("AI 설명 (LLM)", "")
     st.markdown('<span class="tag">미완성</span> 7-4 에서는 문장 생성 없이 계산 근거만 표시합니다.', unsafe_allow_html=True)
+
+with tab_budget:
+    section("Budget Optimisation (예산 최적화)", "같은 연간 예산으로 '우선순위 순 배분'과 'NPV 최대 조합'을 비교합니다 · 전체 설비 기준 (사업장 필터 미적용)")
+    items = bsvc.items_from(res["rows"])
+    names_all = {r["id"]: r["name"] for r in res["rows"]}
+    if b is None:
+        st.info("연간 예산이 설정되지 않았습니다. Settings (공통 설정) › Investment Policy 에서 예산을 정하면 비교할 수 있습니다.")
+    elif not items:
+        st.info("우선순위 평가 가능 설비가 없어 배분할 대상이 없습니다 (경제성 만점 기준값 설정 등 '평가 전 설비'의 필요 입력 확인).")
+    else:
+        use_m = st.toggle("필수 포함 설비 지정 (선택 기능, 기본 꺼짐)", value=False, key="bg_use_m")
+        must = []
+        if use_m:
+            must = st.multiselect("필수 포함 설비", [x["id"] for x in items], format_func=lambda i: names_all.get(i, i),
+                                  key="bg_must")
+        c = bg.compare(items, b, must)
+        P, O = c["priority"], c["optimal"]
+        for k, m in (("우선순위 순 배분", P), ("최적 조합", O)):
+            if m.get("infeasible"):
+                st.error(f"{k}: {m['reason']}")
+        metric = [("선정 설비 수", "count"), ("총투자비", "capex"), ("예산 잔액", "remaining"), ("예상 NPV 합계 (기준)", "npv"),
+                  ("예상 NPV 합계 (비관)", "npv_pess"), ("예상 NPV 합계 (낙관)", "npv_opt"), ("1년차 에너지 절감 합계", "saving_y1"),
+                  ("우선순위 점수 합계", "score_sum")]
+        st.dataframe(pd.DataFrame([{"항목": lab, "① 우선순위 순 배분": round(P[k], 1), "② 최적 조합 (NPV 최대)": round(O[k], 1),
+                                    "차이 (②−①)": round(O[k] - P[k], 1)} for lab, k in metric]),
+                     hide_index=True, use_container_width=True,
+                     column_config={c: MONEY for c in ("① 우선순위 순 배분", "② 최적 조합 (NPV 최대)", "차이 (②−①)")})
+        st.caption(f"연간 예산 {b:,.0f}{config.MONEY_UNIT} · 금액 단위 {config.MONEY_UNIT} · NPV·에너지 절감은 E03(LCC 엔진) 계산값의 합계")
+        byid = {x["id"]: x for x in items}
+
+        def _sel(ids, label):
+            return pd.DataFrame([{"방식": label, "순위": byid[i]["rank"], "설비": byid[i]["name"], "사업장": byid[i]["site_name"],
+                                  "대안": byid[i]["best"], "투자비": byid[i]["capex"], "NPV 기준": _v(byid[i]["npv"]),
+                                  "필수": "예" if i in c["mandatory"] else ""} for i in ids])
+        c1, c2 = st.columns(2)
+        with c1:
+            section("① 우선순위 순 배분", "순위대로 담고, 안 들어가면 건너뜀")
+            t = _sel(P["ids"], "①")
+            if len(t):
+                st.dataframe(t.drop(columns=["방식"]), hide_index=True, use_container_width=True)
+            else:
+                st.caption("선정 없음")
+        with c2:
+            section("② 최적 조합", "NPV > 0 설비 중 NPV 합계 최대")
+            t = _sel(O["ids"], "②")
+            if len(t):
+                st.dataframe(t.drop(columns=["방식"]), hide_index=True, use_container_width=True)
+            else:
+                st.caption("선정 없음 — NPV > 0 인 평가 가능 설비가 없거나 예산 안에 들어가는 설비가 없습니다")
+        st.markdown("**방식 간 차이:** 최적 조합에만 있음 — " + (", ".join(names_all[i] for i in c["added"]) or "없음")
+                    + " · 우선순위 배분에만 있음 — " + (", ".join(names_all[i] for i in c["removed"]) or "없음"))
+        if c["excluded"]:
+            st.caption("제외: " + ", ".join(f"{x['name']} ({x['reason']})" for x in c["excluded"]))
+        st.markdown('<div class="note"><b>제약 조건 · 계산 근거</b><br>' + "<br>".join("· " + x for x in c["constraints"])
+                    + '</div>', unsafe_allow_html=True)
+        if st.button("비교 결과 기록", key="bg_save"):
+            out = bsvc.run(current_year=CY, mandatory=must, save=True)
+            st.session_state["flash"] = f"예산 최적화 실행 기록 #{out['run_id']} 저장 (입력·결과 스냅샷, 계획 데이터는 변경 없음)"
+            st.rerun()
 
 with tab_saved:
     recos = db.list_ai_recommendations()

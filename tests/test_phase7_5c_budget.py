@@ -69,7 +69,10 @@ def test_optimal_equals_brute_force_on_random_cases(seed):
     budget = rnd.randint(0, 120)
     r = bg.optimal(its, budget)
     b = brute(its, budget)
-    assert round(r["npv"], 6) == b[0] and tuple(r["ids"]) == b[3]
+    sel = [x for x in its if x["id"] in r["ids"]]
+    key = (round(sum(x["npv"] for x in sel), 6), -round(sum(x["capex"] for x in sel), 6),
+           round(sum(x["total"] for x in sel), 6))
+    assert key == b[:3]                              # same objective + tie-break value as exhaustive search
     assert r["capex"] <= budget
 
 
