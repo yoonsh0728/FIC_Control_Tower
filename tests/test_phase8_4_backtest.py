@@ -134,7 +134,8 @@ def test_approved_tracking_empty_and_linked(base):
     rid = db.add_ai_recommendation(dict(run_id=run, target_type="equipment", equipment_id=eid, kind="투자 우선순위",
                                         title="t", evidence={"values": {"capex": 500.0, "npv": 30.0,
                                                                         "energy_saving_y1": 12.0,
-                                                                        "best_alternative": an.HIGH_EFF}}), path=base)
+                                                                        "best_alternative": an.HIGH_EFF},
+                                                  "sources": ["test"]}), path=base)
     db.set_recommendation_status(rid, "승인", decided_by="x", path=base)
     t = bs.approved_tracking(path=base)
     assert len(t) == 1 and t.iloc[0].expected_capex == 500.0 and t.iloc[0].expected_saving_y1 == 12.0

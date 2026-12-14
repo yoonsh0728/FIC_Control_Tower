@@ -360,7 +360,8 @@ def test_validation_page_real_only_empty_state(app):
     """Phase 8-2: the Validation page counts real data only; with DEMO data only it says so and stops."""
     at = run("pages/09_validation.py")
     assert any("실제 설비 데이터(is_demo = 0)가 없습니다" in i.value for i in at.info)
-    assert [t.label for t in at.tabs] == ["Data Quality (데이터 품질·충분도)", "Staff vs AI (담당자 판단 비교)"]
+    assert [t.label for t in at.tabs] == ["Data Quality (데이터 품질·충분도)", "Staff vs AI (담당자 판단 비교)",
+                                      "Backtest (예측 vs 실적)"]
 
 
 def test_validation_page_with_demo_and_real_data(app):
@@ -425,3 +426,25 @@ def test_validation_staff_vs_ai_blind_and_virtual(app):
     at.radio(key="val_kind").set_value("실제").run()
     at.toggle(key="val_show_실제").set_value(True).run()
     assert any("'실제' 평가가 아직 없습니다" in i.value for i in at.info)
+
+
+def test_validation_backtest_kinds_separate(app):
+    """Phase 8-4: backtest tab — virtual and public cases carry their warning and are summarised separately."""
+    at = run("pages/09_validation.py")
+    assert not at.exception
+    assert "Backtest (예측 vs 실적)" in {t.label for t in at.tabs}
+    at.radio(key="bt_kind").set_value("가상").run()
+    assert any("실제 예측 정확도를 뜻하지 않습니다" in w.value for w in at.warning)
+    at.button(key="bt_gen").click().run()
+    assert not at.exception
+    assert any("가상 사례" in s.value and "만들었습니다" in s.value for s in at.success)
+    assert any(m.label == "사례 수" and int(m.value) > 0 for m in at.metric)
+    at.radio(key="bt_kind").set_value("공개 사례").run()
+    at.button(key="bt_pub").click().run()
+    assert not at.exception
+    assert any("공개 사례 2건" in s.value for s in at.success)
+    assert any(m.label == "사례 수" and int(m.value) == 2 for m in at.metric)   # virtual cases not mixed in
+    assert any("FIC의 예측 정확도를 뜻하지 않습니다" in i.value for i in at.info)
+    at.radio(key="bt_kind").set_value("실제").run()
+    assert any("등록된 사례가 없습니다" in i.value for i in at.info)
+    assert any("승인된 AI 제안이 없습니다" in i.value for i in at.info)
