@@ -81,8 +81,8 @@ def test_policy_rejects_invalid_r_full(dbpath, bad):
 
 
 def test_policy_r_full_unset_by_default_and_saved(dbpath):
-    assert config.POLICY_DEFAULTS["assumptions"]["economics_full_ratio"] is None     # not decided → not set
-    assert ip.current(dbpath)["economics_full_ratio"] is None
+    assert config.POLICY_DEFAULTS["assumptions"]["economics_full_ratio"] == 1.0      # user decision 2026-12-14
+    assert ip.current(dbpath)["economics_full_ratio"] == 1.0
     ip.save(dict(name="x", weights=config.POLICY_DEFAULTS["weights"], efficiency_gain=0.1, economics_full_ratio=0.8,
                  effective_from="2027-01-01"), dbpath)
     assert ip.current(dbpath)["economics_full_ratio"] == 0.8
@@ -141,6 +141,7 @@ def _set_r(path, r):
 
 
 def test_unset_r_full_ranks_nothing(demo):
+    _set_r(demo, None)                                                   # explicitly left blank in a saved policy
     res = svc.run(path=demo, current_year=2026)
     assert all(r["rank"] is None for r in res["rows"])
     assert all(r["status"] != an.READY for r in res["rows"])
@@ -185,3 +186,22 @@ def test_r_full_change_shows_in_version_compare(demo):
 def test_period_options_shared():
     from components import basis_view
     assert basis_view.period_options() == [10, 15, 20, basis_view.CUSTOM]
+
+
+# ------------------------------------------------------------------ R_full = 1.0 decided (2026-12-14)
+def test_default_policy_ranks_ready_assets_with_r_full_1(demo):
+    res = svc.run(path=demo, current_year=2026)
+    assert res["policy"]["economics_full_ratio"] == 1.0
+    ready = [r for r in res["rows"] if r["status"] == an.READY]
+    assert ready and all(r["rank"] is not None for r in ready)
+    for r in ready:
+        assert r["scores"]["economics"] == pytest.approx(an.economics_score(r["npv"], r["capex"], 1.0))
+
+
+def test_policy_saved_before_r_full_existed_uses_default(dbpath):
+    """A 7-4 policy row has no economics_full_ratio key → the decided default applies; an explicit blank stays unset."""
+    import json
+    db.add_investment_policy(dict(name="7-4", annual_budget=None, weights_json=json.dumps(config.POLICY_DEFAULTS["weights"]),
+                                  assumptions_json=json.dumps({"efficiency_gain": 0.1}), effective_from="2026-01-01"),
+                             dbpath)
+    assert ip.current(dbpath)["economics_full_ratio"] == 1.0
