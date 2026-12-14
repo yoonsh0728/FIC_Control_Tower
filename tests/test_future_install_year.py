@@ -120,3 +120,40 @@ def test_validation_lists_stored_future_install_year(base):
     hit = a[(a.rule == q.R_FUTURE_INSTALL) & (a.equipment == "미래연도 설비")]
     assert len(hit) == 1 and int(hit.iloc[0].value) == CY + 3
     assert res["install_year_errors"] == 1
+
+
+# ------------------------------------------------------------------ follow-up checks asked in review (2026-12-14)
+def test_fixing_the_year_returns_the_asset_to_analysis_and_ranking(base):
+    import copy
+    from services import investment_policy as ip
+    eid = _stored_future(base)
+    pol = copy.deepcopy(ip.current(base))
+    pol["economics_full_ratio"] = 1.0              # test-only value so ranking runs; the default stays unset (None)
+    r = {x["id"]: x for x in svc.run(path=base, current_year=CY, policy=pol)["rows"]}[eid]
+    assert r["install_year_error"] and r["rank"] is None
+    row = db.list_equipment(path=base).set_index("id").loc[eid].to_dict()
+    db.upsert_equipment(dict(row, install_year=CY - 12), equip_id=eid, path=base)     # corrected through the normal input
+    A = ls.assets(current_year=CY, path=base).set_index("id")
+    assert not A.loc[eid, "install_year_error"] and A.loc[eid, "age"] == 12
+    r = {x["id"]: x for x in svc.run(path=base, current_year=CY, policy=pol)["rows"]}[eid]
+    assert not r["install_year_error"] and r["status"] == an.READY and r["rank"] is not None
+    assert ar.INSTALL_YEAR_ISSUE not in r["missing"]
+    res = qs.run(path=base, current_year=CY)
+    assert res["install_year_errors"] == 0 and (res["anomalies"].rule != q.R_FUTURE_INSTALL).all()
+
+
+def test_import_with_good_and_future_rows_blocks_only_the_future_row(base):
+    s = db.list_sites(path=base).name.iloc[0]
+    t = db.list_lookup("equipment_types", base).name.iloc[0]
+    rows = [{"사업장": s, "설비명": "정상 설비 1", "설비 분류": t, "용량 단위": "RT", "설치연도": CY - 5},
+            {"사업장": s, "설비명": "미래 설비", "설비 분류": t, "용량 단위": "RT", "설치연도": CY + 1},
+            {"사업장": s, "설비명": "정상 설비 2", "설비 분류": t, "용량 단위": "RT", "설치연도": CY}]
+    p = di.preview({di.SHEET_EQUIPMENT: pd.DataFrame(rows)}, base)
+    assert [r["action"] for r in p["rows"]] == [di.NEW, di.ERROR, di.NEW]
+    with pytest.raises(di.ImportError_):            # default: errors block the whole import, nothing saved
+        di.apply(p, "mixed.xlsx", path=base)
+    assert not db.list_equipment(path=base).name.isin(["정상 설비 1", "정상 설비 2"]).any()
+    out = di.apply(p, "mixed.xlsx", skip_errors=True, path=base)
+    names = set(db.list_equipment(path=base).name)
+    assert {"정상 설비 1", "정상 설비 2"} <= names and "미래 설비" not in names
+    assert out["created"] == 2 and out["errors"] == 1 and out["failed"] == 0

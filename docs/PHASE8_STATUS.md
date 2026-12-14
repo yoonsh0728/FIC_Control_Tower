@@ -66,5 +66,5 @@
   (미래 연도를 넣으면 여전히 오류를 내며, 호출하는 쪽에서 미리 걸러 냄). 다른 설비의 계산 결과는 그대로 (테스트로 확인).
 - 함께 고친 기존 문제: Facility Lifecycle › Asset History의 변경 이력에 등록(INSERT)과 수정(UPDATE) 기록이 함께 있으면, 비어 있는
   변경 전 값이 NaN으로 읽혀 화면이 멈추던 문제 (pandas 문자열 열). main에서 재현 후 수정, 표시만 바뀜.
-- 테스트: `tests/test_future_install_year.py` 9개 (먼저 작성) + UI 8개 (화면 7개 멈춤 없음, 변경 이력). SQLite 418 passed · PostgreSQL 16 418 passed (각 4 skipped).
+- 테스트: `tests/test_future_install_year.py` 9개 (먼저 작성) + 검토 후 추가 2개 (연도 수정 시 분석·순위 복귀 · 정상/미래 행이 섞인 엑셀은 미래 행만 차단) + UI 8개. SQLite 420 passed · PostgreSQL 16 420 passed (각 4 skipped).
 - 회귀(main 대비): 설비 판정·LCC 결과·AI 분석 수치 동일. 화면 확인: `docs/screenshots/future_install_year/` (PC·모바일, 예외 없음, 가로 넘침 없음).
