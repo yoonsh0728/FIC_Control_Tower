@@ -17,7 +17,7 @@ from services import lcc_calculator as L
 from services import lcc_service, report_generator
 
 C = config
-ALT_COLORS = ["#98A2B3", "#5B8DEF", "#0E2547", "#12805C", "#D08A2C", "#7A5AF8"]
+ALT_COLORS = ["#98A2B3", "#5B8DEF", "#14243A", "#12805C", "#D08A2C", "#7A5AF8"]
 
 
 def _flash(m):
@@ -80,7 +80,7 @@ def _study_detail(sid: int, key: str, sites, projects):
     diff = eb.differences(saved, cur)
     # Phase 7-4: results are shown on the common economic basis by default; the study's own saved conditions on request.
     use_common = st.radio("적용 기준", ["공통 경제성 기준", "이 분석 건의 저장 조건"], horizontal=True, key=f"{key}_basis_{sid}",
-                          help="공통 기준은 Settings (공통 설정) 화면에서 관리합니다.") == "공통 경제성 기준"
+                          help="공통 기준은 Settings (설정) 화면에서 관리합니다.") == "공통 경제성 기준"
     an = lcc_service.analyze(sid, cur["assumptions"] if use_common else None)
     stdy, a, s, rows = an["study"], an["assumptions"], an["summary"], an["rows"]
     st.markdown(f'#### {stdy["title"]} {demo_tag(stdy["is_demo"])}', unsafe_allow_html=True)
@@ -216,7 +216,7 @@ def _study_detail(sid: int, key: str, sites, projects):
         with g1, st.container(key=f"card_{key}_stack"):
             st.markdown('<div class="card-h"><span class="t">LCC 구성 비교</span><span class="s">현재가치 · ' + C.MONEY_UNIT + '</span></div>', unsafe_allow_html=True)
             fig = go.Figure()
-            for comp, col in [("초기 투자비", "#0E2547"), ("에너지비 PV", "#1E4FA3"), ("유지관리비 PV", "#5B8DEF"), ("교체비 PV", "#A9C3EE"), ("잔존가치 PV", "#12805C")]:
+            for comp, col in [("초기 투자비", "#14243A"), ("에너지비 PV", "#3478F6"), ("유지관리비 PV", "#5B8DEF"), ("교체비 PV", "#A9C3EE"), ("잔존가치 PV", "#12805C")]:
                 fig.add_bar(name=comp, x=s["대안"].str.split(":").str[0], y=s[comp], marker_color=col,
                             hovertemplate="%{x} " + comp + ": ₩%{y:,.0f}M<extra></extra>")
             fig.add_scatter(x=s["대안"].str.split(":").str[0], y=s["LCC"], mode="markers+text", name="LCC",
@@ -275,7 +275,7 @@ def _study_detail(sid: int, key: str, sites, projects):
             st.plotly_chart(style(fig, 320, f"{lab} — 기준({an['baseline']}) 대비 순절감 및 누적 NPV"), use_container_width=True)
         else:
             fig = go.Figure()
-            for comp, nm, col in [("capex", "초기투자", "#0E2547"), ("energy", "에너지비", "#1E4FA3"), ("maintenance", "유지관리비", "#5B8DEF"),
+            for comp, nm, col in [("capex", "초기투자", "#14243A"), ("energy", "에너지비", "#3478F6"), ("maintenance", "유지관리비", "#5B8DEF"),
                                   ("replacement", "교체비", "#A9C3EE"), ("residual", "잔존가치(−)", "#12805C")]:
                 fig.add_bar(x=f.year, y=f[comp], name=nm, marker_color=col)
             fig.update_layout(barmode="relative")
@@ -308,7 +308,7 @@ def _study_detail(sid: int, key: str, sites, projects):
             sens = L.sensitivity(an["alts"], a, an["baseline"], tgt)
             fig = go.Figure()
             fig.add_bar(y=sens["변수"], x=sens["하향"] - sens["기준"], base=sens["기준"], orientation="h", name="하향 (−2%p / −10%)", marker_color="#A9C3EE")
-            fig.add_bar(y=sens["변수"], x=sens["상향"] - sens["기준"], base=sens["기준"], orientation="h", name="상향 (+2%p / +10%)", marker_color="#1E4FA3")
+            fig.add_bar(y=sens["변수"], x=sens["상향"] - sens["기준"], base=sens["기준"], orientation="h", name="상향 (+2%p / +10%)", marker_color="#3478F6")
             fig.add_vline(x=float(sens["기준"].iloc[0]), line_dash="dash", line_color=C.NAVY)
             fig.add_vline(x=0, line_color=C.NEGATIVE, line_width=1)
             fig.update_layout(barmode="overlay")

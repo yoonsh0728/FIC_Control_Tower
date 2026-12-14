@@ -45,7 +45,7 @@ def basis_inputs(col_years, col_rate, cur: dict, key: str) -> tuple[int, float]:
                                  help="기본값 = 공통 경제성 기준. 바꾸면 이 화면의 비교에만 적용됩니다.") / 100
     changed = years != d or abs(rate - a.discount_rate) > 1e-12
     st.caption(eb.label(cur) + (" · ⚠ 이 화면에서 기간/할인율을 공통 기준과 다르게 지정함" if changed else "")
-               + " · 기준 변경은 Settings (공통 설정)")
+               + " · 기준 변경은 Settings (설정)")
     return years, rate
 
 

@@ -22,7 +22,7 @@ def run(path=None, current_year: int | None = None, mandatory=None, save: bool =
     budget = res["policy"].get("annual_budget")
     out = {"analysis": res, "comparison": None, "reason": "", "run_id": None}
     if budget is None:
-        out["reason"] = "연간 예산 미설정 — Settings (공통 설정) › Investment Policy 에서 설정"
+        out["reason"] = "연간 예산 미설정 — Settings (설정) › Investment Policy 에서 설정"
         return out
     c = bg.compare(items_from(res["rows"]), budget, mandatory)
     out["comparison"] = c

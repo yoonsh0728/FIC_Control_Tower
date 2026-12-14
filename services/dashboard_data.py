@@ -22,8 +22,8 @@ from services import project_calculator as pc
 from services.portfolio_metrics import project_controls
 
 STATUS_ORDER = ["On Track", "At Risk", "Delayed", "On Hold", "Planning", "Completed"]
-STATUS_COLORS = {"On Track": "#12805C", "At Risk": "#D08A2C", "Delayed": "#B42318", "On Hold": "#98A2B3",
-                 "Planning": "#5B8DEF", "Completed": "#0E2547"}
+STATUS_COLORS = {"On Track": "#1E9E61", "At Risk": "#E0A030", "Delayed": "#D64545", "On Hold": "#A9B6C8",
+                 "Planning": "#8FB3F9", "Completed": "#14243A"}
 STATUS_PILL = {"On Track": "ok", "At Risk": "risk", "Delayed": "late", "On Hold": "hold", "Planning": "plan", "Completed": "done"}
 
 

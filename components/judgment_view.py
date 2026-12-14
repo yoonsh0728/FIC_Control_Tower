@@ -49,7 +49,7 @@ def render(CY: int):
     scope = A[A.is_demo == (1 if kind == "가상" else 0)] if len(A) else A
     section("평가 입력 (Blind)", "AI 판정·점수·순위는 이 양식에 나오지 않습니다 — 저장 후 아래에서 비교")
     if scope.empty:
-        st.info("평가할 실제 설비(is_demo = 0)가 없습니다. Settings (공통 설정) › Data Import 에서 설비 대장을 먼저 가져오세요."
+        st.info("평가할 실제 설비(is_demo = 0)가 없습니다. Settings (설정) › Data Import 에서 설비 대장을 먼저 가져오세요."
                 if kind == "실제" else "DEMO 설비가 없습니다. 사이드바 Demo Data 에서 샘플 데이터를 불러오세요.")
     else:
         names = {int(r.id): f"{r.site_name} · {r.name}" for r in scope.itertuples()}

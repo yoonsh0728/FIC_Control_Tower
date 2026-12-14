@@ -177,7 +177,7 @@ def render(CY: int):
     section("승인된 AI 제안 추적", "승인 당시 기대값 → 교체 계획 → 투자사업 → 투자 실적 (읽기 전용)")
     t = bs.approved_tracking()
     if t.empty:
-        st.info("승인된 AI 제안이 없습니다. AI Investment Analyst 에서 제안을 승인하면 여기서 실적 연결 여부를 추적합니다.")
+        st.info("승인된 AI 제안이 없습니다. AI Investment 에서 제안을 승인하면 여기서 실적 연결 여부를 추적합니다.")
     else:
         st.dataframe(t.rename(columns={"equipment_name": "설비", "decided_at": "승인일", "best": "제안 대안",
                                        "expected_capex": "기대 투자비", "expected_npv": "기대 NPV",

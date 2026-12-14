@@ -8,7 +8,7 @@ from components import basis_view, import_view, policy_view
 from components.sidebar import page_header, setup_page
 
 setup_page("Settings")
-page_header("Settings", "모든 경제성 분석과 AI 투자분석이 함께 쓰는 기준과 정책을 한 곳에서 관리합니다", "MODULE 08", ko="공통 설정")
+page_header("Settings", "모든 경제성 분석과 AI 투자분석이 함께 쓰는 기준과 정책을 한 곳에서 관리합니다", "MODULE 08", ko="설정")
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):
     _flash.success(msg)

@@ -22,7 +22,7 @@ def render(site_ids, CY):
         st.warning("DEMO 데이터가 포함되어 있습니다. 이 화면의 수치는 화면 확인용이며 판단 정확도 검증에 쓰지 않습니다.")
 
     if not res["n_assets"]:
-        st.info("집계할 실제 설비 데이터(is_demo = 0)가 없습니다. Settings (공통 설정) › Data Import (실제 데이터 가져오기)에서 "
+        st.info("집계할 실제 설비 데이터(is_demo = 0)가 없습니다. Settings (설정) › Data Import (실제 데이터 가져오기)에서 "
                 "엑셀 양식으로 가져오세요. 위 토글을 켜면 DEMO 데이터로 화면을 미리 볼 수 있습니다.")
         return
 

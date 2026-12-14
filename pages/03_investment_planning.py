@@ -18,8 +18,8 @@ from services import report_generator
 from services.capex_calculator import calculate_capex
 from services.portfolio_metrics import project_controls
 
-setup_page("Investment Planning")
-page_header("Investment Planning", "투자사업을 만들고 투자비(CAPEX)를 계산하며, 여러 대안 중 가장 유리한 안을 고릅니다", "MODULE 03", ko="투자 계획")
+setup_page("Investment Management")
+page_header("Investment Management", "투자사업을 만들고 투자비(CAPEX)를 계산하며, 여러 대안 중 가장 유리한 안을 고릅니다", "MODULE 03", ko="투자사업 관리")
 # fixed slot: keeps the element count above the tabs constant, so the open tab survives a save / error
 _flash = st.empty()
 if msg := st.session_state.pop("flash", None):

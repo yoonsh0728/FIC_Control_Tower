@@ -54,17 +54,18 @@ CURRENCY = "KRW"
 MONEY_UNIT = "백만원"          # KRW million
 MONEY_LABEL = f"{MONEY_UNIT} ({CURRENCY} million)"
 
-# Design tokens (enterprise, restrained palette)
-NAVY = "#0E2547"       # ink / sidebar
-NAVY_2 = "#17263D"
-ACCENT = "#1E4FA3"     # corporate blue (primary)
-INK = "#16202E"
-MUTED = "#5F6B7A"
-RULE = "#E1E6EE"
-LIGHT = "#F4F6FA"
-NEGATIVE = "#B42318"
-POSITIVE = "#067647"
-WARNING = "#B54708"
+# Design tokens — Enterprise UI (2026-12): deep navy, slate, off-white, one blue accent. Display only.
+NAVY = "#14243A"       # primary: sidebar, headings, key numbers
+NAVY_2 = "#1F3A5C"     # sidebar active / hover
+SLATE = "#4A6283"      # secondary
+ACCENT = "#3478F6"     # accent: buttons, links, focus, primary series
+INK = "#1B2635"
+MUTED = "#66758A"
+RULE = "#E3E8EF"
+LIGHT = "#F5F7FA"      # page background
+NEGATIVE = "#C93636"
+POSITIVE = "#16824F"
+WARNING = "#A86A0C"
 FONT = "Pretendard, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif"
 
 DEFAULT_INDUSTRIES = [

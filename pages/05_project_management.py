@@ -55,7 +55,7 @@ if gf["site_id"]:
 allp = db.list_projects()
 scope_ids = allp[allp.site_id.isin(sites.id)].id.tolist()
 if not scope_ids:
-    st.info("선택한 범위에 등록된 투자사업이 없습니다. Investment Planning 에서 투자사업을 먼저 등록하세요.")
+    st.info("선택한 범위에 등록된 투자사업이 없습니다. Investment Management 에서 투자사업을 먼저 등록하세요.")
     st.stop()
 
 T = pm_service.portfolio_table(scope_ids)

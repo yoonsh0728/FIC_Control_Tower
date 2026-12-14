@@ -13,7 +13,7 @@ from database import db
 
 setup_page("Validation")
 page_header("Validation", "실제 데이터로 FIC 판단의 정확도를 확인합니다 — 먼저 데이터 상태를 점검합니다",
-            "MODULE 09", ko="판단 검증")
+            "MODULE 09", ko="검증 및 Backtest")
 
 CY = date.today().year
 st.markdown('<div class="note"><b>계산 결과만 표시합니다.</b> 아래 지표는 모두 저장된 데이터를 세어 계산한 값이며, 값을 자동으로 고치지 않습니다. '
