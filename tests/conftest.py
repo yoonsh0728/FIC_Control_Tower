@@ -1,4 +1,5 @@
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -12,6 +13,14 @@ sys.path.insert(0, str(ROOT))
 PG_URL = os.environ.get("FIC_TEST_DATABASE_URL", "").strip()
 on_pg = pytest.mark.skipif(not PG_URL, reason="FIC_TEST_DATABASE_URL not set")
 sqlite_only = pytest.mark.skipif(bool(PG_URL), reason="SQLite file feature")
+
+# FIC_CI=1 (GitHub 자동 점검): 필요한 도구가 없어 테스트가 조용히 건너뛰어지는 일을 막습니다.
+STRICT = os.environ.get("FIC_CI", "").strip() == "1"
+
+
+def pytest_sessionstart(session):
+    if STRICT and shutil.which("node") is None:
+        raise pytest.UsageError("FIC_CI=1: Node.js 가 없어 HTML 계산 일치 테스트를 실행할 수 없습니다. Node.js 를 설치하세요.")
 
 
 def wipe_pg(url):
