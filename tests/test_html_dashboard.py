@@ -150,3 +150,27 @@ def test_template_runs_in_preview_windows():
     assert "??" not in t
     i = t.index("history.replaceState")
     assert "try {" in t[i - 20:i]
+
+
+def test_entry_form_numbered_and_colour_coded():
+    """Entry form (2026-12-16 request): numbered steps in fill order, and every field marked by colour AND words as
+    꼭 입력 (required) / 순위 계산에 필요 / 선택 (blank is fine). Wording and layout only — no calculation change."""
+    t = hd.TEMPLATE.read_text(encoding="utf-8")
+    block = t[t.index("const FIELDS = ["):t.index("];", t.index("const FIELDS = ["))]
+    fields = re.findall(r'\{f: "(\w+)"[^\n]*', block)
+    assert len(fields) == 14
+    lines = [ln for ln in block.splitlines() if ln.strip().startswith("{f:")]
+    for ln in lines:                                  # every field is exactly one level
+        assert sum(k in ln for k in ("req: 1", "rank: 1")) <= 1
+    req = [re.search(r'f: "(\w+)"', ln).group(1) for ln in lines if "req: 1" in ln]
+    assert req == ["site_name", "name"]
+    # three levels, each with a colour class and a word, plus a legend that says what to do with each
+    for cls in ("lv-req", "lv-rank", "lv-opt"):
+        assert f".fld.{cls}" in t
+    for word in ("꼭 입력", "순위 계산에 필요", "모르면 비워도 됩니다"):
+        assert word in t
+    assert 'class="flegend"' in t
+    # numbered groups in fill order
+    order = [t.index(s) for s in ("① 기본 정보", "② 수명 · 상태", "③ 비용", "④ 고장 이력")]
+    assert order == sorted(order)
+    assert "fnum" in t                                # each field carries its number (1~14)
