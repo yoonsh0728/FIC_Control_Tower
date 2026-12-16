@@ -28,7 +28,7 @@ HTML 결과 파일로 확인합니다. 보고는 **쉬운 한국어**로, 결과
 - 계산 결과가 바뀌면 `tests/test_golden_values.py`(정답 숫자 기준표)가 실패합니다. 승인된 변경일 때만
   `python scripts/update_golden.py --confirm` 으로 기준표를 다시 만들고, PR 에 바뀐 숫자와 이유를 적습니다.
 - 화면 문구·메뉴를 바꾸면 `tests/test_ui.py` 를 확인합니다.
-- HTML 샘플(`dashboard/*.html`)은 손으로 만들지 않고 생성 명령으로 만듭니다 (`scripts/make_samples.py`, HTML 대시보드 병합 후).
+- HTML 샘플은 손으로 만들지 않고 `python scripts/make_samples.py` 로 만듭니다 (임시 DB + 데모 데이터, 실제 DB 안 건드림, HTML 대시보드 PR 병합 후 동작).
 
 ## 4. 작업 순서
 1. 요청이 애매하면 가장 그럴듯한 해석으로 시작하고, 어떻게 이해했는지 먼저 밝힙니다. 공식·정책 결정은 제안 후 승인.
