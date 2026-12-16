@@ -107,6 +107,14 @@ Phase 7의 목표는 AI 기능을 먼저 붙이는 것이 아니라, AI가 같�
 - 회귀(7-5c 대비): 설비 판정·LCC·E03 수치 동일. 저장된 제안 표 빈 값 'None' → '—'.
 - 테스트: `tests/test_phase7_5d_decisions.py` 12개 + UI 1개. SQLite 365 passed · PostgreSQL 16 365 passed (각 4 skipped). 화면 `docs/screenshots/phase7_5d/`.
 
+## HTML 결과 대시보드 (단일 파일 내보내기, 2026-12-14)
+- 목적: 참고 파일(단일 HTML 시뮬레이터)처럼 FIC 결과를 HTML 파일 하나로 편하게 보기. 더블클릭·Teams/SharePoint·모바일 브라우저에서 바로 열림, 인터넷·Python·FIC 실행 불필요.
+- 만들기: Dashboard 화면 › Export HTML Dashboard (HTML 대시보드 내보내기) › HTML 만들기 → 다운로드. 또는 `python -m services.html_dashboard [출력.html]`.
+- 구성: 탭 6개 (포트폴리오 개요 · 투자 우선순위 E03 · 설비 생애주기 · 예산 최적화 E04 · 승인 현황 · 판단 검증(Phase 8: 데이터 품질 · 담당자 vs AI · 예측 vs 실적, 실제/공개 사례/가상 따로 표시)) + 오른쪽 패널 (기준·정책 / 설비 상세 / 데이터·주의). 투자 판단 맵(NPV÷투자비 × 종합점수)에서 설비를 누르면 대안별 NPV·IRR·LCC, 시나리오, 근거가 오른쪽에 표시. 인쇄/PDF 버튼은 모든 탭을 A4 가로로 이어서 출력.
+- 원칙: 숫자는 기존 서비스(`dashboard_data`·`portfolio_metrics`·`lifecycle_service`·`analyst_service`·`budget_service`·`investment_decisions`) 결과 그대로. 이 기능에서 새로 계산·추정하지 않고, DB에 아무것도 쓰지 않음(E03·E04 save=False, 테스트로 확인). 계산식·DB 변경 없음.
+- 파일: `services/html_dashboard.py` (자료 수집·JSON 변환), `static/dashboard_template.html` (화면, 외부 파일 없음, 기존 FIC 색·글꼴). 데이터 안의 `<` 는 `\u003c` 로 넣어 스크립트 탈출 불가.
+- 테스트: `tests/test_html_dashboard.py` 10개 (엔진 수치 일치, 읽기 전용, 만점 기준값 미설정 시 순위 없음, 승인 이력, 검증 구분 분리, 외부 링크 없음, 화면 버튼). 1600px·390px 화면, 콘솔 오류 0, 가로 넘침 없음.
+
 ## ESCO · 성과 검증 설계 방향 (미완성)
 | 기능 | Phase 7에서 한 것 | 구현 조건 |
 |---|---|---|

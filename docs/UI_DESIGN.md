@@ -38,3 +38,21 @@ Row 1: Total Assets, Total Investment, Expected Savings (sum of LCC first-year e
 Investment ROI (shown as "합산 방식 미확정": only per-alternative ROI exists; no portfolio aggregation formula approved).
 Row 2: investment portfolio by type, asset distribution by life state. Row 3: project progress, AI proposals, recent changes.
 The previous dashboard cards follow under "Operations Detail".
+
+## HTML results dashboard (single file)
+`static/dashboard_template.html` uses the same tokens: navy sidebar with the six result sections, white header bar
+(title, basis/policy chips, print), flat 6px cards, tabular numbers. Data, calculations and the snapshot JSON are unchanged
+(`services/html_dashboard.py`). Export: Dashboard › Export HTML Dashboard; listed in Reporting.
+
+### In-browser data entry (⑦ 데이터 입력 · 계산)
+For users without the app: assets can be registered, edited and deleted inside the HTML file and are calculated there.
+- Engine: `static/fic_engine.js` is a port of `lcc_calculator.compare`, `asset_rules.life_state`, `ai/analyst`
+  (alternatives, economics, scores, status, rank), the `analyst_service.run` assembly/verdict, and `ai/budget`
+  (priority fill, optimal). No new formula. `tests/test_html_engine.py` runs it in Node against the Python functions
+  (random inputs, full pipeline, budget, re-ranking of snapshot rows); change both together.
+- Inlined by `html_dashboard.render` at `/*__FIC_ENGINE__*/` (same single `<script>`).
+- Entered assets use the economic basis exported in the file and the policy's default efficiency gain; failure cost
+  from entered measured totals (same ≥ N-year rule). FIC assets' results are not changed; all READY rows are re-ranked.
+- Calculation settings (R만점, annual budget) can be set temporarily in the browser; shown as "임시 값", FIC policy untouched.
+- Storage: localStorage (`fic_dashboard_local_v1`), plus "HTML로 저장" (writes entries into `const LOCAL0`),
+  JSON backup/restore, and a CSV in the FIC import '설비 대장' sheet format. Input rules follow `data_import._parse`.
