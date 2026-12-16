@@ -49,6 +49,18 @@ html,body{margin:0;background:var(--page);color:var(--ink);font:13px/1.5 Pretend
 .fld{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--muted);font-weight:600}
 .fld i{font-style:normal;font-weight:400;color:var(--faint)}
 .fld small{font-weight:400;color:var(--faint);font-size:11px}
+/* entry form levels (2026-12-16): colour + word, never colour alone */
+.fnum{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;font-size:10.5px;font-weight:700;margin-right:5px;background:#EEF1F5;color:var(--slate)}
+.lvt{display:inline-block;font-style:normal!important;font-size:10.5px;font-weight:700!important;border-radius:3px;padding:0 5px;margin-left:4px}
+.fld.lv-req .fnum,.flegend .lv-req .fnum{background:var(--neg);color:#fff}.fld.lv-req .lvt{color:var(--neg)!important;background:var(--neg-soft)}
+.fld.lv-req input,.fld.lv-req select{border-left:3px solid var(--neg)}
+.fld.lv-rank .fnum,.flegend .lv-rank .fnum{background:var(--accent);color:#fff}.fld.lv-rank .lvt{color:var(--accent)!important;background:var(--accent-soft)}
+.fld.lv-rank input,.fld.lv-rank select{border-left:3px solid var(--accent)}
+.fld.lv-opt .lvt{color:var(--muted)!important;background:#EEF1F5}
+.fld.lv-opt input,.fld.lv-opt select{border-style:dashed;background:#FAFBFC}
+.flegend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:-2px 0 14px;padding:10px 12px;border:1px solid var(--rule);border-radius:4px;background:#FAFBFC;font-size:12px;color:var(--ink)}
+.flegend span{display:inline-flex;align-items:center}.flegend .lv-opt .fnum{border:1px dashed var(--faint)}
+.fstep{font-size:12.5px;color:var(--ink);margin:0 0 12px}
 .fld input,.fld select{width:100%;height:34px;border:1px solid #D3DAE4;border-radius:4px;padding:0 10px;font:inherit;font-size:13px;color:var(--ink);background:#fff;font-variant-numeric:tabular-nums}
 .fld input:focus,.fld select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .factions,.acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
@@ -760,13 +772,18 @@ function entry() {
   const inp = (c) => c.k === "int15"
     ? `<select data-f="${c.f}">${["", 1, 2, 3, 4, 5].map((v) => `<option value="${v}" ${String(val(c.f)) === String(v) ? "selected" : ""}>${v === "" ? "—" : v}</option>`).join("")}</select>`
     : `<input data-f="${c.f}" value="${esc(val(c.f))}" ${c.k === "text" ? "" : 'inputmode="decimal"'} autocomplete="off">`;
-  const field = (c) => `<label class="fld"><span>${c.l}${c.req ? ' <b class="neg">*</b>' : ""}${c.rank ? '<i class="need">순위</i>' : ""}${c.u ? ` <i>(${esc(U)}${/연간/.test(c.l) ? "/년" : ""})</i>` : ""}</span>${inp(c)}${c.h ? `<small>${esc(c.h)}</small>` : ""}</label>`;
+  // 2026-12-16: number = fill order; level shown by colour AND a word (꼭 입력 / 순위 / 선택)
+  const lv = (c) => c.req ? ["lv-req", "꼭 입력"] : c.rank ? ["lv-rank", /^(replacement_cost|capex_estimate)$/.test(c.f) ? "순위 · 둘 중 하나" : "순위"] : ["lv-opt", "선택"];
+  const field = (c) => `<label class="fld ${lv(c)[0]}"><span><b class="fnum">${FIELDS.indexOf(c) + 1}</b>${c.l}<i class="lvt">${lv(c)[1]}</i>${c.u ? ` <i>(${esc(U)}${/연간/.test(c.l) ? "/년" : ""})</i>` : ""}</span>${inp(c)}${c.h ? `<small>${esc(c.h)}</small>` : ""}</label>`;
   const grp = (t, fs) => `<div class="fgrp"><div class="fgt">${t}</div><div class="fgrid">${FIELDS.filter((c) => fs.includes(c.f)).map(field).join("")}</div></div>`;
-  h += card(editId ? "설비 수정" : "설비 등록", `<div class="mut" style="margin:-4px 0 12px;font-size:12px"><b class="neg">*</b> 꼭 입력 · <i class="need" style="margin:0">순위</i> 순위 계산에 필요 (교체비와 투자비 추정은 둘 중 하나만 있어도 됨) · 나머지는 있으면 더 정확해집니다</div><form id="entryform" autocomplete="off">
-    ${grp("기본 정보", ["site_name", "name", "type_name", "capacity_unit"])}
-    ${grp("수명 · 상태", ["install_year", "design_life_years", "condition_score"])}
-    ${grp("비용", ["annual_energy_cost", "annual_om", "replacement_cost", "capex_estimate"])}
-    ${grp("고장 이력 (실측만)", ["history_years", "failure_count", "failure_cost_total"])}
+  h += card(editId ? "설비 수정" : "설비 등록", `<div class="fstep"><b>①부터 번호 순서대로 채우세요.</b> 빨강·파랑 칸만 채워도 순위가 나옵니다. 회색 칸은 모르면 비워도 됩니다.</div>
+    <div class="flegend"><span class="lv-req"><b class="fnum">1</b><b class="neg">빨강 · 꼭 입력</b>&nbsp;— 없으면 저장되지 않음</span>
+    <span class="lv-rank"><b class="fnum">5</b><b style="color:var(--accent)">파랑 · 순위 계산에 필요</b>&nbsp;— 없으면 '분석 대기' (교체비·투자비 추정은 둘 중 하나만)</span>
+    <span class="lv-opt"><b class="fnum">3</b><b class="mut">회색 · 선택</b>&nbsp;— 모르면 비워도 됩니다, 있으면 더 정확</span></div><form id="entryform" autocomplete="off">
+    ${grp("① 기본 정보", ["site_name", "name", "type_name", "capacity_unit"])}
+    ${grp("② 수명 · 상태", ["install_year", "design_life_years", "condition_score"])}
+    ${grp("③ 비용", ["annual_energy_cost", "annual_om", "replacement_cost", "capex_estimate"])}
+    ${grp("④ 고장 이력 (선택 · 실측만)", ["history_years", "failure_count", "failure_cost_total"])}
     ${entryMsg && entryMsg.form ? `<div class="banner warn">${esc(entryMsg.form)}</div>` : ""}
     <div class="factions"><button class="btn pri" type="submit">${editId ? "수정 저장 후 계산" : "등록하고 계산"}</button>${editId ? '<button class="btn" type="button" data-act="cancel">취소</button>' : '<button class="btn" type="button" data-act="reset">지우기</button>'}
     <span class="mut">빈 칸은 추정하지 않고 비워 둡니다 · 순위에 필요한 값이 없으면 '분석 대기'로 남습니다</span></div></form>`, `금액 단위 ${U}`);
