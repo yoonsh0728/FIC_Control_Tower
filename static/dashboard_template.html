@@ -20,7 +20,7 @@ html,body{margin:0;background:var(--page);color:var(--ink);font:13px/1.5 Pretend
 .mark i{width:3px;background:#fff}
 .brand b{display:block;color:#fff;font-size:15px;letter-spacing:-.01em}
 .brand small{display:block;color:#7186A3;font-size:10px;letter-spacing:.08em;margin-top:2px}
-.nl{color:#5F7594;font-size:10.5px;font-weight:600;letter-spacing:.1em;margin:18px 12px 6px}
+.nl{color:#7F93B0;font-size:11px;font-weight:700;letter-spacing:.04em;margin:16px 12px 4px}
 .tabs{display:flex;flex-direction:column;gap:2px}
 .tab{display:flex;align-items:center;gap:8px;text-align:left;border:0;background:transparent;border-radius:4px;padding:9px 12px;font:inherit;font-size:13px;font-weight:500;color:#B4C0D3;cursor:pointer}
 .tab:hover{background:rgba(255,255,255,.06);color:#fff}
@@ -105,12 +105,35 @@ tr.sel td{background:var(--accent-soft)}
 .pill.green{background:var(--pos-soft);color:var(--pos)} .pill.red{background:var(--neg-soft);color:var(--neg)}
 .pill.amber{background:var(--warn-soft);color:var(--warn)} .pill.blue{background:var(--accent-soft);color:var(--accent)}
 .empty{color:var(--faint);text-align:center;padding:22px 8px;font-size:12.5px}
+.empty .btn{margin-top:10px}
+/* getting started + guidance */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.step{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:18px 20px;display:flex;flex-direction:column;gap:8px}
+.step.done{border-color:#BFE5CF}.step.todo{border-color:#F1DDAE;box-shadow:inset 3px 0 0 var(--c3)}
+.step .sn{font-size:11.5px;font-weight:700;color:var(--slate);letter-spacing:.04em}
+.step h3{margin:0;font-size:16px;color:var(--navy)}
+.step p{margin:0;color:var(--muted);font-size:12.5px}
+.step .st{font-weight:700;font-size:13px}
+.step .btn{align-self:flex-start;margin-top:auto}
+.term{border-bottom:1px dotted var(--faint);cursor:help}
+.need{display:inline-block;font-style:normal;font-size:10.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:3px;padding:0 5px;margin-left:4px}
+.gloss{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12.5px;margin:0}
+.gloss dt{font-weight:700;color:var(--navy);white-space:nowrap}.gloss dd{margin:0;color:var(--muted)}
+.banner .btn{height:28px;font-size:12px;margin:6px 6px 0 0}
+details.guide{background:#fff;border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:4px;padding:10px 14px;font-size:12.5px}
+details.guide summary{cursor:pointer;font-weight:700;color:var(--navy)}
+details.guide ol{margin:8px 0 2px;padding-left:20px;color:var(--ink)}details.guide li{margin:3px 0}
+.sum h3{margin:0 0 6px;font-size:14px;color:var(--navy)}
+.sum .lbl{font-size:11.5px;font-weight:700;color:var(--slate);margin:10px 0 2px}
+.sum ul{margin:0;padding-left:18px;font-size:12.5px}.sum li{margin:3px 0}
+.mini .d{font-size:11px;color:var(--muted);margin-top:2px}
 svg text{font-family:inherit}
 .foot{color:var(--faint);font-size:11px;margin-top:14px;text-align:center}
 .tip{position:fixed;pointer-events:none;background:var(--navy);color:#fff;font-size:11.5px;padding:6px 9px;border-radius:4px;opacity:0;transition:opacity .1s;z-index:9;max-width:280px}
 section.pane{display:none}
 section.pane.on{display:grid;gap:12px}
 .ptitle{display:none}
+@media (max-width:1100px){.steps{grid-template-columns:1fr}}
 @media (max-width:1180px){.grid{grid-template-columns:1fr}.side{position:static;max-height:none}}
 @media (max-width:900px){.shell{flex-direction:column}.nav{position:static;height:auto;flex:none;padding:12px}.tabs{flex-direction:row;overflow-x:auto}.tab{flex:none}.nl,.navfoot{display:none}.brand{border:0;padding-bottom:8px}}
 @media (max-width:760px){.row2,#setform{grid-template-columns:1fr!important}.chips{margin-left:0;justify-content:flex-start}.wrap,.hdr{padding-left:14px;padding-right:14px}}
@@ -122,6 +145,7 @@ section.pane.on{display:grid;gap:12px}
   .grid{grid-template-columns:1fr}
   .side{position:static;max-height:none}
   section.pane{display:grid!important;gap:10px;break-before:page}
+  section.pane.noprint{display:none!important}
   section.pane:first-of-type{break-before:auto}
   .ptitle{display:block;font-size:15px;font-weight:700;color:var(--navy);margin:0}
   .card,.kpi{break-inside:avoid}
@@ -134,13 +158,12 @@ section.pane.on{display:grid;gap:12px}
   <aside class="nav" aria-label="메뉴">
     <div class="brand"><div class="mark"><i style="height:8px"></i><i style="height:14px"></i><i style="height:11px"></i></div>
       <div><b>FIC Control Tower</b><small>FACILITY INVESTMENT</small></div></div>
-    <div class="nl">RESULTS · 결과</div>
     <nav class="tabs" id="tabs"></nav>
-    <div class="navfoot">FIC 계산 결과 + 이 브라우저에서 직접 입력한 설비<br>인쇄하면 모든 화면이 차례로 출력됩니다</div>
+    <div class="navfoot">입력 → 기준 설정 → 결과 순서로 쓰세요<br>입력값은 이 브라우저에만 저장됩니다<br>인쇄하면 모든 화면이 차례로 출력됩니다</div>
   </aside>
   <div class="content">
     <header class="hdr">
-      <div><h1 id="t">FIC Control Tower · 결과 대시보드</h1><div class="sub" id="st"></div></div>
+      <div><h1 id="t">FIC Control Tower · 설비 투자 판단 대시보드</h1><div class="sub" id="st"></div></div>
       <div class="chips" id="chips"></div>
       <button class="btn" onclick="window.print()">인쇄 / PDF</button>
     </header>
@@ -287,8 +310,29 @@ function table(cols, rows, opt = {}) {
     rows.map((r) => `<tr class="${opt.click ? "click" : ""} ${opt.click && r.id === selected ? "sel" : ""}" ${opt.click ? `data-sel="${r.id}"` : ""}>` +
       cols.map((c) => `<td class="${c.n ? "n" : ""} ${c.cls ? c.cls(r) : ""}">${c.f(r)}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>";
 }
-const lifePill = (s) => s ? `<span class="pill ${/초과/.test(s) ? "red" : /임박/.test(s) ? "amber" : "green"}">${esc(s)}</span>` : '<span class="mut">판단불가</span>';
-const statusPill = (s) => `<span class="pill ${s === READY ? "green" : /입력/.test(s) ? "red" : "amber"}">${esc(s)}</span>`;
+const lifePill = (s) => s ? `<span class="pill ${/초과/.test(s) ? "red" : /임박/.test(s) ? "amber" : "green"}">${esc(s)}</span>` : '<span class="mut" data-tip="설치연도나 내용연수가 없어 판단할 수 없습니다">연도 정보 없음</span>';
+const STATUS_TIP = (s) => s === READY ? "점수와 순위가 계산된 설비입니다" : /입력/.test(s) ? "교체비나 투자비 추정이 없어 계산할 수 없습니다 — 설비 입력에서 넣어 주세요"
+  : "계산에 필요한 값이 아직 없습니다 — '필요한 데이터' 칸을 보세요 (경제성 만점 기준값이 비어 있어도 이 상태입니다)";
+const statusPill = (s) => `<span class="pill ${s === READY ? "green" : /입력/.test(s) ? "red" : "amber"}" data-tip="${esc(STATUS_TIP(s))}">${esc(s)}</span>`;
+/* plain-language terms: dotted underline + hover explanation */
+const GLOSS = {
+  "NPV": "순현재가치. 분석기간 동안 '현행 유지'보다 얼마나 이익인지를 오늘 돈 가치로 환산한 값. 0보다 크면 투자하는 쪽이 이익",
+  "IRR": "내부수익률. 이 투자가 해마다 몇 % 수익을 내는 것과 같은지",
+  "회수기간": "투자비를 절감액으로 되찾는 데 걸리는 햇수 (단순 계산)",
+  "투자비": "교체·개선에 드는 돈 (CAPEX). 교체비가 없으면 투자비 추정을 사용",
+  "종합점수": "경제성 · 에너지 절감 · 운영 안정성 · 긴급성 점수를 가중치로 합한 100점 만점 점수",
+  "최적 대안": "현행 유지 · 동일 사양 교체 · 고효율 교체 중 NPV가 가장 큰 대안",
+  "내용연수": "설비를 정상적으로 쓸 수 있다고 보는 기간 (년)",
+  "경제성 만점 기준값": "NPV ÷ 투자비가 이 값 이상이면 경제성 100점. 회사 투자 기준이 정해지기 전에는 비어 있고, 비어 있으면 순위가 나오지 않음",
+  "평가 상태": "투자비 입력 필요 → 분석 대기 → 투자 우선순위 평가 가능. 마지막 상태만 순위에 들어감",
+};
+const term = (t, label) => GLOSS[t] ? `<span class="term" data-tip="${esc(GLOSS[t])}">${label || t}</span>` : (label || t);
+const go = (tab, label, pri) => `<button class="btn ${pri ? "pri" : ""}" data-tab="${tab}">${label}</button>`;
+/* "how to read this screen": a collapsible numbered list at the top of each result screen */
+const guide = (title, items) => `<details class="guide" open><summary>${title}</summary><ol>${items.map((x) => `<li>${x}</li>`).join("")}</ol></details>`;
+/* money in the file's unit, with a rough 억 원 reading when the unit is 백만원 (display only) */
+const money = (v) => { if (na(v)) return "—"; const a = Math.abs(v); return `${num(a)} ${esc(U)}` + (U === "백만원" && a >= 100 ? ` (약 ${num(a / 100, a >= 1000 ? 0 : 1)}억 원)` : ""); };
+const YEARS = () => (D.basis.assumptions || {}).analysis_years;
 const recoPill = (s) => `<span class="pill ${s === "승인" ? "green" : s === "반려" ? "red" : s === "보류" ? "amber" : s === "대체됨" ? "" : "blue"}">${esc(s)}</span>`;
 const projPill = (s) => `<span class="pill ${s === "On Track" || s === "Completed" ? "green" : s === "Delayed" || s === "Over Budget" ? "red" : s === "At Risk" ? "amber" : ""}">${esc(s || "—")}</span>`;
 const W_KEYS = ["economics", "energy", "stability", "urgency"];
@@ -296,29 +340,37 @@ const W_COL = {economics: HEX.c1, energy: HEX.c5, stability: HEX.c3, urgency: HE
 const WL = D.policy.weight_labels || {};
 
 /* ---------------------------------------------------------- panes */
+/* menu in the order a person uses it: start → 1 enter assets → 2 set criteria → 3 read results → reference */
 const PANES = [
-  {id: "overview", t: "포트폴리오 개요", f: overview},
-  {id: "priority", t: "투자 우선순위 (E03)", f: priority},
-  {id: "life", t: "설비 생애주기", f: lifecycle},
-  {id: "budget", t: "예산 최적화 (E04)", f: budget},
-  {id: "approval", t: "승인 현황", f: approvals},
-  {id: "valid", t: "판단 검증", f: validation},
-  {id: "entry", t: "데이터 입력 · 계산", f: entry},
+  {id: "start", t: "시작하기", g: "시작", f: start, noprint: 1},
+  {id: "entry", t: "설비 입력", g: "1단계 · 입력", f: entry},
+  {id: "settings", t: "기준 설정", g: "2단계 · 기준", f: settingsPane},
+  {id: "priority", t: "투자 우선순위", g: "3단계 · 결과", f: priority},
+  {id: "budget", t: "예산 배분 비교", g: "3단계 · 결과", f: budget},
+  {id: "life", t: "설비 수명 현황", g: "3단계 · 결과", f: lifecycle},
+  {id: "overview", t: "투자사업 현황", g: "3단계 · 결과", f: overview},
+  {id: "approval", t: "승인 현황", g: "참고", f: approvals},
+  {id: "valid", t: "판단 검증", g: "참고", f: validation},
 ];
-let cur = ""; try { cur = (location.hash || "").slice(1); } catch (err) { cur = ""; } if (!PANES.some((p) => p.id === cur)) cur = "priority";
+const paneName = (id) => (PANES.find((p) => p.id === id) || {}).t || id;
+let cur = ""; try { cur = (location.hash || "").slice(1); } catch (err) { cur = ""; } if (!PANES.some((p) => p.id === cur)) cur = "start";
 
 function overview() {
   const s = P.summary;
-  let h = "";
+  let h = guide("이 화면 읽는 법", [
+    "회사 FIC 시스템에 등록된 투자사업(이미 추진 중인 공사·구매)의 예산과 집행을 보여 줍니다. 이 파일에서 입력한 설비와는 별개입니다.",
+    "<b>예상 최종 비용 차이</b>가 + 이면 승인 예산보다 더 들 것으로 보인다는 뜻입니다 (빨강 = 초과 위험).",
+    "공정률은 계획과 실적을 비교합니다. 실적이 계획보다 많이 낮은 사업은 일정 지연을 확인하세요.",
+  ]);
   if (s) h += '<div class="kpis">' +
-    kpi("총 투자비 (CAPEX)", eok(s.total_capex), `${P.projects.length}개 투자사업`) +
+    kpi("총 투자비", eok(s.total_capex), `${P.projects.length}개 투자사업`) +
     kpi("승인 예산", eok(s.approved_budget), "승인된 사업 합계") +
     kpi("집행 실적", eok(s.actual_expenditure), s.approved_budget ? `승인 예산의 ${pct(s.actual_expenditure / s.approved_budget * 100)}` : "") +
     kpi("예상 최종 비용 차이", `<span class="${tone(-s.budget_variance)}">${signed(s.budget_variance)}</span>`, `${U} · 계약 있는 ${s.forecast_count}건 기준`) +
     kpi("진행 중 사업", num(s.active_projects) + "건", s.avg_progress == null ? "" : `평균 공정률 ${pct(s.avg_progress)}`) +
     kpi("중대 리스크", num(s.critical_risks) + "건", "위험점수 15 이상") +
     kpi(`연간 에너지비 (${s.energy_year || "—"})`, eok(s.annual_energy_cost), "전기 · LNG · 용수") + "</div>";
-  else h += '<div class="banner warn">등록된 투자사업이 없습니다.</div>';
+  else h += '<div class="banner warn">등록된 투자사업이 없습니다. 투자사업은 회사 FIC 시스템에 등록된 것만 이 화면에 나오며, 이 파일에서는 입력할 수 없습니다.</div>';
   const years = [...new Set(P.energy.map((e) => e.year))].sort();
   const sum = (y, k) => P.energy.filter((e) => e.year === y).reduce((a, e) => a + (e[k] || 0), 0);
   const eChart = columns({labels: years.map(String), stacked: true, unit: U, ylabel: U,
@@ -343,13 +395,25 @@ function overview() {
 
 function priority() {
   const ranked = A.filter((r) => r.rank != null), wait = A.filter((r) => r.rank == null);
-  let h = "";
-  if (D.policy.economics_full_ratio == null) h += '<div class="banner warn"><b>경제성 만점 기준값이 미설정</b>이라 모든 설비가 분석 대기입니다. FIC Settings › Investment Policy 에서 설정한 뒤 다시 내보내거나, ⑦ 데이터 입력 · 계산 › 계산 설정에서 임시 값으로 시험해 볼 수 있습니다.</div>';
+  let h = guide("이 화면 읽는 법", [
+    "<b>순위는 '먼저 검토할 순서'이고, 이익이 큰 순서가 아닙니다.</b> 경제성 · 에너지 절감 · 운영 안정성 · 긴급성(노후) 점수를 합해 정합니다. 그래서 NPV가 마이너스인 설비도 낡았거나 고장이 잦으면 위에 올 수 있습니다.",
+    "표에서는 맨 오른쪽 <b>'판단'</b> 한 줄을 먼저 읽으세요. 그다음 NPV가 +(투자하면 이익)인지 −(돈만 보면 손해)인지 확인합니다.",
+    "설비 행을 누르면 오른쪽 <b>'설비 상세'</b>에 판단 요약(결론 · 이유 · 다음에 할 일)과 계산 근거가 나옵니다. 위에서 아래로 읽으면 됩니다.",
+    "판단 기준 예: NPV + 이고 에너지값 시나리오도 모두 + → 투자 추진 후보 / NPV − 인데 내용연수 초과·고장 → 안전·안정성 때문에 교체 검토(견적 받아 다시 계산) / NPV − 이고 상태 정상 → 지금은 그대로 사용",
+  ]);
+  if (!ranked.length) {
+    const noAsset = !A.length, noR = na(D.policy.economics_full_ratio);
+    h += `<div class="banner warn"><b>아직 순위가 나온 설비가 없습니다.</b> ${noAsset ? "먼저 1단계 '설비 입력'에서 설비를 등록하세요." : noR
+      ? `${term("경제성 만점 기준값")}이 비어 있어 모든 설비가 '분석 대기'입니다. 2단계 '기준 설정'에서 값을 넣으면 바로 순위가 계산됩니다.`
+      : "아래 '평가 전 설비'의 '필요한 데이터'를 채우면 순위에 들어갑니다."}<br>${noAsset ? go("entry", "설비 입력하러 가기", 1) : noR ? go("settings", "기준 설정하러 가기", 1) : go("entry", "빠진 값 채우기", 1)}</div>`;
+    if (wait.length) h += waitTable(wait);
+    return h;
+  }
   const best = ranked[0];
   h += '<div class="kpis">' +
-    kpi("평가 가능 설비", `${D.analysis.ready_count} / ${D.analysis.total_count}`, "점수·순위 산정 대상") +
-    kpi("1순위", best ? esc(short(best.name, 12)) : "—", best ? `종합 ${num(best.total, 1)}점 · ${esc(best.best || "")}` : "") +
-    kpi("NPV > 0 설비", num(ranked.filter((r) => r.npv > 0).length) + "개", "현행 유지 대비 이익") +
+    kpi("순위가 나온 설비", `${D.analysis.ready_count} / ${D.analysis.total_count}`, "나머지는 아래 '평가 전 설비'") +
+    kpi("1순위", best ? esc(short(best.name, 12)) : "—", best ? `종합점수 ${num(best.total, 1)}점 · ${esc(best.best || "")}` : "") +
+    kpi(`투자하면 이익인 설비 (${term("NPV")} &gt; 0)`, num(ranked.filter((r) => r.npv > 0).length) + "개", "현행 유지보다 이익") +
     kpi("순위 설비 투자비 합계", num(ranked.reduce((a, r) => a + (r.capex || 0), 0)), U) +
     kpi("1년차 에너지 절감 합계", num(ranked.reduce((a, r) => a + (r.energy_saving_y1 || 0), 0), 1), U) + "</div>";
   const pts = ranked.filter((r) => !na(r.npv) && r.capex).map((r) => ({id: r.id, rank: r.rank, name: r.name, x: r.npv / r.capex, y: r.total, capex: r.capex}));
@@ -363,31 +427,39 @@ function priority() {
       series: [{name: "NPV (기준)", values: ranked.map((r) => r.npv), colorFn: (v) => v > 0 ? HEX.pos : HEX.neg}]}), `${D.basis.assumptions ? D.basis.assumptions.analysis_years + "년" : ""} · ${U}`) + "</div>";
   h += card("투자 우선순위", table([
     {h: "순위", n: 1, f: (r) => `<b>${r.rank}</b>`},
-    {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}</div>`},
-    {h: "종합", n: 1, f: (r) => `<b>${num(r.total, 1)}</b>`},
-    {h: "최적 대안", cls: () => "nw", f: (r) => esc(r.best || "—")},
-    {h: "투자비", n: 1, f: (r) => num(r.capex)},
-    {h: "NPV", n: 1, cls: (r) => tone(r.npv), f: (r) => signed(r.npv)},
-    {h: "IRR", n: 1, f: (r) => pct(r.irr_pct)},
-    {h: "회수기간", n: 1, f: (r) => na(r.simple_payback) ? "—" : num(r.simple_payback, 1) + "년"},
+    {h: "설비", f: (r) => `<div style="min-width:150px"><b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}</div></div>`},
+    {h: term("종합점수"), n: 1, f: (r) => `<b>${num(r.total, 1)}</b>`},
+    {h: term("최적 대안"), cls: () => "nw", f: (r) => esc(r.best || "—")},
+    {h: term("투자비"), n: 1, f: (r) => num(r.capex)},
+    {h: term("NPV"), n: 1, cls: (r) => tone(r.npv), f: (r) => signed(r.npv)},
+    {h: term("IRR"), n: 1, f: (r) => pct(r.irr_pct)},
+    {h: term("회수기간"), n: 1, f: (r) => na(r.simple_payback) ? "—" : num(r.simple_payback, 1) + "년"},
     {h: "고장·정지 비용", n: 1, f: (r) => r.failure && r.failure.applied ? num(r.failure.annual, 1) + "/년" : '<span class="mut">미반영</span>'},
-    {h: "내용연수", cls: () => "nw", f: (r) => lifePill(r.life_state)},
-    {h: "판단", f: (r) => `<span class="mut">${esc(r.verdict)}</span>`},
-  ], ranked, {click: true, empty: "순위에 들어간 설비가 없습니다"}), `${U} · 행을 누르면 오른쪽에 상세`);
-  if (wait.length) h += card("평가 전 설비", table([
-    {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}</div>`},
-    {h: "상태", f: (r) => statusPill(r.status)}, {h: "필요한 데이터", f: (r) => esc((r.missing || []).join(", ") || "—")},
-    {h: "데이터 충분도", f: (r) => esc(r.sufficiency)}, {h: "내용연수", f: (r) => lifePill(r.life_state)},
-  ], wait, {click: true}), "순위에 넣지 않음");
+    {h: term("내용연수"), cls: () => "nw", f: (r) => lifePill(r.life_state)},
+    {h: "판단", f: (r) => `<div class="mut" style="min-width:220px">${esc(r.verdict)}</div>`},
+  ], ranked, {click: true, empty: "순위에 들어간 설비가 없습니다"}), `순위 = 검토 순서 (이익 순서 아님) · ${U} · 행을 누르면 오른쪽에 상세`);
+  if (wait.length) h += waitTable(wait);
   return h;
+}
+function waitTable(wait) {
+  return card("평가 전 설비 (순위에 넣지 않음)", table([
+    {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}</div>`},
+    {h: term("평가 상태"), f: (r) => statusPill(r.status)}, {h: "필요한 데이터", f: (r) => esc((r.missing || []).join(", ") || "—")},
+    {h: "데이터 충분도", f: (r) => esc(r.sufficiency)}, {h: term("내용연수"), f: (r) => lifePill(r.life_state)},
+  ], wait, {click: true}), `${wait.length}개 · 행을 누르면 오른쪽에 상세`);
 }
 
 function lifecycle() {
   const cnt = (s) => AS.filter((a) => a.life_state === s).length;
   const states = ["내용연수 초과", "내용연수 임박", "정상"];
-  let h = '<div class="kpis">' + kpi("관리 설비", num(AS.length) + "개", "설비 대장") +
+  let h = guide("이 화면 읽는 법", [
+    "설비를 얼마나 오래 썼는지(막대)와 정상적으로 쓸 수 있는 기간인 내용연수(세로선)를 비교합니다.",
+    "<b>빨강 = 내용연수 초과</b>: 고장·안전 위험이 커지는 설비. 투자 우선순위에서 경제성과 함께 교체 시기를 검토하세요.",
+    "<b>주황 = 임박</b>(남은 기간이 내용연수의 20% 이하): 1~3년 안의 교체 예산에 미리 넣을지 검토합니다.",
+    "아래 표의 '계획 연도 · 예상 비용'으로 언제 얼마가 필요한지 확인합니다. 비어 있으면 교체 계획이 아직 없다는 뜻입니다.",
+  ]) + '<div class="kpis">' + kpi("관리 설비", num(AS.length) + "개", "설비 대장") +
     states.map((s) => kpi(s, `<span class="${s === "정상" ? "" : s.includes("초과") ? "neg" : ""}">${num(cnt(s))}개</span>`, "")).join("") +
-    kpi("판단불가", num(AS.filter((a) => !a.life_state).length) + "개", "설치연도·내용연수 미입력") +
+    kpi("판단 불가", num(AS.filter((a) => !a.life_state).length) + "개", "설치연도·내용연수가 없음") +
     kpi("교체 예정 비용 합계", num(AS.reduce((a, x) => a + (x.cost || 0), 0)), U) + "</div>";
   const rows = AS.filter((a) => !na(a.age) && !na(a.design_life_years));
   const W = 1080, rh = 30, L = 170, R = 80, T = 10, H = T + rows.length * rh + 24;
@@ -403,7 +475,7 @@ function lifecycle() {
     g += `<line x1="${X(a.design_life_years)}" x2="${X(a.design_life_years)}" y1="${y}" y2="${y + 16}" stroke="${HEX.navy}" stroke-width="2"/>`;
     g += `<text x="${Math.max(X(a.age), X(a.design_life_years)) + 6}" y="${y + 12}" font-size="11" fill="${col}" font-weight="600">${a.remaining_life < 0 ? a.remaining_life + "년" : "잔존 " + a.remaining_life + "년"}</text>`;
   });
-  h += card("사용연수 vs 내용연수", rows.length ? `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="legend"><span><i style="background:${HEX.neg}"></i>초과</span><span><i style="background:${HEX.warn}"></i>임박 (잔존 ≤ 내용연수 20%)</span><span><i style="background:${HEX.c1}"></i>정상</span><span>세로선 = 내용연수</span></div>` : '<div class="empty">설치연도·내용연수가 입력된 설비가 없습니다</div>', `기준 연도 ${M.current_year}`);
+  h += card("사용연수 vs 내용연수", rows.length ? `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="legend"><span><i style="background:${HEX.neg}"></i>초과</span><span><i style="background:${HEX.warn}"></i>임박 (잔존 ≤ 내용연수 20%)</span><span><i style="background:${HEX.c1}"></i>정상</span><span>세로선 = 내용연수</span></div>` : '<div class="empty">설치연도·내용연수가 입력된 설비가 없습니다<br>' + go("entry", "설비 입력하러 가기", 1) + '</div>', `기준 연도 ${M.current_year}`);
   h += card("설비 대장 · 교체 계획", table([
     {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.type_name || "")} · ${esc(r.site_name || "")}</div>`},
     {h: "설치", n: 1, f: (r) => na(r.install_year) ? "—" : r.install_year}, {h: "사용/내용연수", n: 1, f: (r) => `${na(r.age) ? "—" : r.age} / ${na(r.design_life_years) ? "—" : r.design_life_years}`},
@@ -416,17 +488,31 @@ function lifecycle() {
 
 function budget() {
   const c = B.comparison;
-  if (!c) return `<div class="banner warn"><b>예산 최적화 비교 없음</b> — ${esc(B.reason || "")}</div>` + card("안내", '<div class="empty">연간 예산을 설정하면 우선순위 순 배분과 NPV 최대 조합을 비교해 보여줍니다.</div>');
+  if (!c) {
+    const needR = na(D.policy.economics_full_ratio), needB = na(D.policy.annual_budget);
+    return `<div class="banner warn"><b>예산 배분 비교를 아직 할 수 없습니다</b> — ${needB ? "연간 예산이 비어 있습니다" : esc(B.reason || "")}${needR ? ` · ${term("경제성 만점 기준값")}도 비어 있습니다` : ""}.<br>${go("settings", "기준 설정에서 예산 넣기", 1)}</div>` +
+      card("이 화면에서 볼 수 있는 것", '<ul class="notes"><li>정한 연간 예산 안에서 <b>① 순위대로 위에서부터 고를 때</b>와 <b>② 이익(NPV 합계)이 가장 큰 조합</b>을 나란히 비교합니다.</li><li>어떤 설비가 추가되고 빠지는지, 예산이 얼마나 남는지를 함께 보여 줍니다.</li></ul>');
+  }
   const name = (id) => (byId[id] || {}).name || ("#" + id);
   const p = c.priority, o = c.optimal;
-  let h = '<div class="kpis">' + kpi("연간 예산", num(c.budget), U) + kpi("후보 설비", num(c.items.length) + "개", "평가 가능 설비") +
+  let h = guide("이 화면 읽는 법", [
+    "정한 연간 예산 안에서 두 가지 방법으로 설비를 골라 비교합니다. <b>① 순위대로</b> 위에서부터 예산이 찰 때까지 고르기, <b>② 이익(NPV 합계)이 가장 큰 조합</b> 고르기(NPV가 + 인 설비만).",
+    "두 결과가 같으면 순위대로 투자해도 돈 면에서 손해가 없습니다. 다르면 아래 '설비별 선정 결과'에서 어떤 설비가 바뀌는지 보세요.",
+    "①을 택하면서 NPV 합계가 ②보다 작다면, 그 차이만큼은 돈이 아닌 이유(노후 · 안전 · 에너지)로 투자하는 것이니 보고서에 그 이유를 적어야 합니다.",
+  ]);
+  const same = p.ids.length === o.ids.length && p.ids.every((x) => o.ids.includes(x));
+  const concl = !o.count ? `<b>이익(NPV &gt; 0)이 나는 설비가 없어 ②는 아무 설비도 고르지 않았습니다.</b> 돈만 보면 올해는 투자하지 않는 쪽이 낫다는 뜻입니다. ①처럼 순위대로 ${p.count}개(투자비 ${money(p.capex)})에 투자한다면 노후·안전 등 돈이 아닌 이유를 따로 설명해야 합니다.`
+    : same ? `<b>두 방식이 같은 설비 ${p.count}개를 골랐습니다.</b> 순위대로 투자해도 예산 안에서 이익이 가장 큽니다 (NPV 합계 ${signed(o.npv)} ${esc(U)}).`
+    : `<b>②가 ①보다 NPV 합계가 ${money(o.npv - p.npv)} 더 큽니다.</b> ②에서 추가: ${esc(c.added.map(name).join(", ") || "없음")} · 빠짐: ${esc(c.removed.map(name).join(", ") || "없음")}. 빠지는 설비가 노후·안전 때문에 꼭 필요한지 확인하세요.`;
+  h += `<div class="banner ${!o.count || (!same && o.npv > p.npv) ? "warn" : ""}">${concl}</div>`;
+  h += '<div class="kpis">' + kpi("연간 예산", num(c.budget), U) + kpi("후보 설비", num(c.items.length) + "개", "평가 가능 설비") +
     kpi("① 우선순위 순 · NPV 합계", `<span class="${tone(p.npv)}">${signed(p.npv)}</span>`, `${p.count}개 · 투자비 ${num(p.capex)}`) +
     kpi("② 최적 조합 · NPV 합계", `<span class="${tone(o.npv)}">${signed(o.npv)}</span>`, `${o.count}개 · 투자비 ${num(o.capex)}`) +
     kpi("NPV 차이 (② − ①)", `<span class="${tone(o.npv - p.npv)}">${signed(o.npv - p.npv)}</span>`, U) + "</div>";
   const metrics = [["선정 설비 수", "count", 0], ["총투자비", "capex", 0], ["예산 잔액", "remaining", 0], ["NPV 합계 (기준)", "npv", 0], ["NPV 합계 (비관)", "npv_pess", 0], ["NPV 합계 (낙관)", "npv_opt", 0], ["1년차 에너지 절감", "saving_y1", 1], ["점수 합계", "score_sum", 1]];
   h += '<div class="row2">' + card("방식별 비교", columns({labels: ["총투자비", "예산 잔액", "NPV (기준)", "NPV (비관)", "NPV (낙관)"], unit: U, values: true, width: 520,
     series: [{name: "① 우선순위 순", values: [p.capex, p.remaining, p.npv, p.npv_pess, p.npv_opt], color: HEX.c4}, {name: "② 최적 조합", values: [o.capex, o.remaining, o.npv, o.npv_pess, o.npv_opt], color: HEX.c1}]}), U) +
-    card("비교 표", table([{h: "항목", f: (r) => r[0]}, {h: "① 우선순위 순", n: 1, f: (r) => num(p[r[1]], r[2])}, {h: "② 최적 조합", n: 1, f: (r) => num(o[r[1]], r[2])}, {h: "차이", n: 1, cls: (r) => /npv/.test(r[1]) ? tone(o[r[1]] - p[r[1]]) : "", f: (r) => signed(o[r[1]] - p[r[1]], r[2])}], metrics)) + "</div>";
+    card("비교 표", table([{h: "항목", cls: () => "nw", f: (r) => r[0]}, {h: "① 우선순위 순", n: 1, f: (r) => num(p[r[1]], r[2])}, {h: "② 최적 조합", n: 1, f: (r) => num(o[r[1]], r[2])}, {h: "차이", n: 1, cls: (r) => /npv/.test(r[1]) ? tone(o[r[1]] - p[r[1]]) : "", f: (r) => signed(o[r[1]] - p[r[1]], r[2])}], metrics)) + "</div>";
   const inP = new Set(p.ids), inO = new Set(o.ids);
   h += card("설비별 선정 결과", table([
     {h: "순위", n: 1, f: (r) => r.rank}, {h: "설비", f: (r) => `<b>${esc(r.name)}</b>`}, {h: "최적 대안", cls: () => "nw", f: (r) => esc(r.best || "—")},
@@ -451,7 +537,7 @@ function approvals() {
     {h: "상태", f: (r) => recoPill(r.status)}, {h: "점수", n: 1, f: (r) => num(r.score, 1)}, {h: "대안", f: (r) => esc(r.best || "—")},
     {h: "투자비", n: 1, f: (r) => num(r.capex)}, {h: "NPV", n: 1, cls: (r) => tone(r.npv), f: (r) => signed(r.npv)},
     {h: "결정자", f: (r) => esc(r.decided_by || "—")}, {h: "결정일", f: (r) => esc((r.decided_at || "").slice(0, 10) || "—")}, {h: "생성", f: (r) => esc((r.created_at || "").slice(0, 10))},
-  ], R, {empty: "저장된 AI 제안이 없습니다 — FIC AI Investment Analyst 에서 '제안으로 저장'"}), U);
+  ], R, {empty: "저장된 AI 제안이 없습니다 — 회사 FIC 시스템에서 제안을 저장하면 여기에 보입니다 (이 파일에서는 입력 불가)"}), U);
   h += card("결정 이력", table([
     {h: "일시", f: (r) => esc((r.created_at || "").slice(0, 16))}, {h: "제안", n: 1, f: (r) => "#" + r.recommendation_id}, {h: "설비", f: (r) => esc(r.equipment || "—")},
     {h: "변경", f: (r) => `${recoPill(r.from_status)} → ${recoPill(r.to_status)}`}, {h: "결정자", f: (r) => esc(r.decided_by || "—")},
@@ -469,20 +555,20 @@ function validation() {
   let h = '<div class="banner"><b>실제 · 공개 사례 · 가상은 따로 집계하고 합치지 않습니다.</b> 가중치·규칙·경제성 만점 기준값은 이 결과로 자동 변경되지 않습니다.</div>';
   /* 1. data quality (real only) */
   const q = V.quality, r = q.readiness || {};
-  h += '<div class="kpis">' + kpi("실제 설비 (is_demo 0)", num(q.n_assets) + "개", esc(q.scope)) +
+  h += '<div class="kpis">' + kpi("실제 설비 (예시 제외)", num(q.n_assets) + "개", esc(q.scope)) +
     kpi("데이터 준비됨", r.total ? pct(r.pct_data_ready) : "—", r.total ? `${r.data_ready} / ${r.total}개 · 만점 기준값 외 누락 없음` : "실제 데이터 없음") +
     kpi("투자 우선순위 평가 가능", r.total ? `${r.ready}개` : "—", "평가 상태 규칙 그대로") +
     kpi("이상값", num((q.anomalies || []).length) + "건", q.install_year_errors ? `미래 설치연도 ${q.install_year_errors}건` : "자동 수정 없음 · 목록만") +
     kpi("검증 시작 판단", `<span style="font-size:15px">${esc((q.start || {}).status || "—")}</span>`, (q.start || {}).min_pct == null ? "기준값 미설정" : `기준 ${pct(q.start.min_pct, 0)}`) + "</div>";
   const fr = q.fields || [];
   h += '<div class="row2">' + card("필수 항목 입력률 (실제 데이터)", fr.length ? hbars({width: 520, left: 160, max: 100, rows: fr.map((f) => ({label: f.field, total: f.pct, parts: [{name: `${f.filled}/${f.total}`, v: f.pct, color: f.pct >= 80 ? HEX.pos : f.pct >= 50 ? HEX.c3 : HEX.neg}]}))})
-      : '<div class="empty">실제 설비 데이터가 아직 없습니다 — FIC Settings › Data Import 로 가져오면 여기에 표시됩니다.</div>', "%") +
+      : '<div class="empty">실제 설비 데이터가 아직 없습니다 — 회사 FIC 시스템에 실제 설비 데이터를 넣으면 여기에 표시됩니다.</div>', "%") +
     card("이상값 (실제 데이터)", table([{h: "대상", f: (x) => esc(x.equipment || x.target || "")}, {h: "항목", f: (x) => esc(x.field)}, {h: "값", f: (x) => esc(x.value)}, {h: "규칙", f: (x) => `<span class="mut">${esc(x.rule)}</span>`}],
       (q.anomalies || []).slice(0, 10), {empty: "이상값 없음"}), (q.anomalies || []).length > 10 ? `상위 10건 / ${q.anomalies.length}` : "") + "</div>";
   /* 2. staff vs AI */
   V.judgment.forEach((j) => {
     let b = virtualNote(j.data_kind);
-    if (!j.n_assessments) b += '<div class="empty">평가 기록이 없습니다' + (j.data_kind === "실제" ? " — 담당자 독립 평가를 FIC Validation › Staff vs AI 에서 입력하면 표시됩니다." : ".") + "</div>";
+    if (!j.n_assessments) b += '<div class="empty">평가 기록이 없습니다' + (j.data_kind === "실제" ? " — 담당자 평가를 회사 FIC 시스템에 입력하면 표시됩니다 (이 파일에서는 입력 불가)." : ".") + "</div>";
     else {
       const P = j.per_assessor || [];
       b += columns({labels: P.map((x) => x.assessor), cut: 18, unit: "%", values: true, width: 1080, height: 230, series: [
@@ -505,7 +591,7 @@ function validation() {
   V.backtest.slice().sort((x, y) => (x.data_kind in ORDER ? ORDER[x.data_kind] : 9) - (y.data_kind in ORDER ? ORDER[y.data_kind] : 9)).forEach((k) => {
     const sm = k.summary || {};
     let b = virtualNote(k.data_kind);
-    if (!k.rows.length) b += '<div class="empty">사례가 없습니다' + (k.data_kind === "실제" ? " — 회사 투자 사례를 FIC Validation › Backtest 에서 같은 양식으로 입력하면 표시됩니다." : ".") + "</div>";
+    if (!k.rows.length) b += '<div class="empty">사례가 없습니다' + (k.data_kind === "실제" ? " — 회사 투자 사례를 회사 FIC 시스템에 입력하면 표시됩니다 (이 파일에서는 입력 불가)." : ".") + "</div>";
     else {
       b += '<div class="kpis" style="margin-bottom:8px">' + kpi("사례", num(sm.n) + "건", sm.small_sample ? "10건 미만 · 표본 작음" : "") +
         kpi("투자비 오차 (편향 / MAPE)", `${pct((sm.capex || {}).bias)} / ${pct((sm.capex || {}).mape)}`, `${(sm.capex || {}).n}건`) +
@@ -540,13 +626,13 @@ const FIELDS = [
   {f: "name", l: "설비명", k: "text", req: 1, h: "사업장 안에서 겹치지 않는 이름"},
   {f: "type_name", l: "설비 분류", k: "text", h: "예: 냉동기, 보일러, 공기압축기"},
   {f: "capacity_unit", l: "용량 단위", k: "text", h: "RT, kW … (FIC 가져오기에 필요)"},
-  {f: "install_year", l: "설치연도", k: "int"},
-  {f: "design_life_years", l: "내용연수 (년)", k: "int"},
-  {f: "condition_score", l: "상태 점수 (1~5)", k: "int15", h: "1 양호 ~ 5 불량"},
-  {f: "annual_energy_cost", l: "연간 에너지비", k: "num", u: 1},
+  {f: "install_year", l: "설치연도", k: "int", rank: 1},
+  {f: "design_life_years", l: "내용연수 (년)", k: "int", rank: 1},
+  {f: "condition_score", l: "상태 점수 (1~5)", k: "int15", h: "1 양호 ~ 5 불량", rank: 1},
+  {f: "annual_energy_cost", l: "연간 에너지비", k: "num", u: 1, rank: 1},
   {f: "annual_om", l: "연간 유지관리비", k: "num", u: 1},
-  {f: "replacement_cost", l: "교체비", k: "num", u: 1, h: "동일 사양 교체 기준"},
-  {f: "capex_estimate", l: "투자비 추정", k: "num", u: 1, h: "교체비가 없을 때 사용"},
+  {f: "replacement_cost", l: "교체비", k: "num", u: 1, h: "동일 사양 교체 기준", rank: 1},
+  {f: "capex_estimate", l: "투자비 추정", k: "num", u: 1, h: "교체비가 없을 때 사용", rank: 1},
   {f: "history_years", l: "운영 이력 (년)", k: "int", h: "고장 기록을 모은 기간"},
   {f: "failure_count", l: "실측 고장 건수", k: "int", h: "그 기간의 실제 고장 횟수"},
   {f: "failure_cost_total", l: "고장 비용 합계", k: "num", u: 1, h: "수리비 + 생산 손실, 실측만"},
@@ -655,40 +741,40 @@ function entriesCsv() {
 }
 
 function entry() {
-  if (!FE) return '<div class="banner warn"><b>이 파일에는 계산 엔진이 없습니다.</b> 최신 FIC에서 HTML 대시보드를 다시 내보내 주세요.</div>';
+  if (!FE) return '<div class="banner warn"><b>이 파일에는 계산 엔진이 없습니다.</b> 최신 버전으로 다시 받아 주세요.</div>';
   const loc = A.filter((r) => r.local), pol = D.policy, st = LS.settings;
-  let h = `<div class="banner"><b>여기서 설비를 등록하면 FIC와 같은 계산식으로 바로 계산해 모든 화면(우선순위 · 생애주기 · 예산)에 반영합니다.</b> 입력값은 이 브라우저에만 저장되고 어디로도 전송되지 않습니다. 다른 PC로 옮기거나 공유하려면 아래 'HTML로 저장'을 쓰세요.</div>`;
+  let h = `<div class="banner"><b>설비를 등록하면 바로 계산해 투자 우선순위 · 설비 수명 현황 · 예산 배분 비교에 반영합니다.</b> 입력값은 이 브라우저에만 저장되고 어디로도 전송되지 않습니다. 다른 PC로 옮기거나 공유하려면 아래 'HTML로 저장'을 쓰세요.</div>`;
+  if (na(pol.economics_full_ratio)) h += `<div class="banner warn"><b>아직 순위는 나오지 않습니다.</b> 설비를 입력한 다음 2단계 '기준 설정'에서 ${term("경제성 만점 기준값")}을 넣어야 순위가 계산됩니다.<br>${go("settings", "기준 설정으로 가기")}</div>`;
   if (!storeOk) h += '<div class="banner warn"><b>이 브라우저는 자동 저장을 막고 있습니다.</b> 창을 닫으면 입력이 사라지니, 닫기 전에 \'HTML로 저장\' 또는 \'JSON 백업\'을 하세요.</div>';
   if (calcError) h += `<div class="banner warn"><b>계산하지 못했습니다.</b> ${esc(calcError)} — FIC 결과만 표시합니다.</div>`;
-  if (entryMsg) h += `<div class="banner ${entryMsg.warn ? "warn" : ""}">${esc(entryMsg.t)}</div>`;
+  h += msgBanner();
   if (pendingImport) h += `<div class="banner warn"><b>${esc(pendingImport.name)}</b> 에서 설비 ${pendingImport.data.entries.length}개를 불러옵니다. 지금 입력된 ${LS.entries.length}개와 계산 설정은 파일 내용으로 바뀝니다.
     <span style="margin-left:8px"><button class="btn" data-act="import-apply">불러오기</button> <button class="btn" data-act="import-cancel">취소</button></span></div>`;
   h += '<div class="kpis">' + kpi("직접 입력 설비", num(loc.length) + "개", "이 브라우저에 저장") +
     kpi("평가 가능", num(loc.filter((r) => r.status === READY).length) + "개", "점수·순위 산정") +
     kpi("순위에 들어감", num(loc.filter((r) => r.rank != null).length) + "개", `전체 ${num(A.filter((r) => r.rank != null).length)}개 중`) +
-    kpi("경제성 만점 기준값", na(pol.economics_full_ratio) ? '<span class="neg">미설정</span>' : num(pol.economics_full_ratio, 2), na(st.r_full) ? "FIC 파일 값" : "이 브라우저 임시 값") +
-    kpi("연간 예산", na(pol.annual_budget) ? '<span class="neg">미설정</span>' : num(pol.annual_budget), na(st.annual_budget) ? "FIC 파일 값" : "이 브라우저 임시 값 · " + U) + "</div>";
+    kpi("경제성 만점 기준값", na(pol.economics_full_ratio) ? '<span class="neg">미설정</span>' : num(pol.economics_full_ratio, 2), na(pol.economics_full_ratio) ? "2단계 '기준 설정'에서 입력" : na(st.r_full) ? "파일에 들어 있던 값" : "이 브라우저에서 정한 시험용 값") + "</div>";
   // form
   const cur0 = editId ? (LS.entries.find((e) => e.id === editId) || {}) : {};
   const val = (f) => (f in draft ? draft[f] : dflt(cur0[f], ""));
   const inp = (c) => c.k === "int15"
     ? `<select data-f="${c.f}">${["", 1, 2, 3, 4, 5].map((v) => `<option value="${v}" ${String(val(c.f)) === String(v) ? "selected" : ""}>${v === "" ? "—" : v}</option>`).join("")}</select>`
     : `<input data-f="${c.f}" value="${esc(val(c.f))}" ${c.k === "text" ? "" : 'inputmode="decimal"'} autocomplete="off">`;
-  const field = (c) => `<label class="fld"><span>${c.l}${c.req ? ' <b class="neg">*</b>' : ""}${c.u ? ` <i>(${esc(U)}${/연간/.test(c.l) ? "/년" : ""})</i>` : ""}</span>${inp(c)}${c.h ? `<small>${esc(c.h)}</small>` : ""}</label>`;
+  const field = (c) => `<label class="fld"><span>${c.l}${c.req ? ' <b class="neg">*</b>' : ""}${c.rank ? '<i class="need">순위</i>' : ""}${c.u ? ` <i>(${esc(U)}${/연간/.test(c.l) ? "/년" : ""})</i>` : ""}</span>${inp(c)}${c.h ? `<small>${esc(c.h)}</small>` : ""}</label>`;
   const grp = (t, fs) => `<div class="fgrp"><div class="fgt">${t}</div><div class="fgrid">${FIELDS.filter((c) => fs.includes(c.f)).map(field).join("")}</div></div>`;
-  h += card(editId ? "설비 수정" : "설비 등록", `<form id="entryform" autocomplete="off">
+  h += card(editId ? "설비 수정" : "설비 등록", `<div class="mut" style="margin:-4px 0 12px;font-size:12px"><b class="neg">*</b> 꼭 입력 · <i class="need" style="margin:0">순위</i> 순위 계산에 필요 (교체비와 투자비 추정은 둘 중 하나만 있어도 됨) · 나머지는 있으면 더 정확해집니다</div><form id="entryform" autocomplete="off">
     ${grp("기본 정보", ["site_name", "name", "type_name", "capacity_unit"])}
     ${grp("수명 · 상태", ["install_year", "design_life_years", "condition_score"])}
     ${grp("비용", ["annual_energy_cost", "annual_om", "replacement_cost", "capex_estimate"])}
     ${grp("고장 이력 (실측만)", ["history_years", "failure_count", "failure_cost_total"])}
     ${entryMsg && entryMsg.form ? `<div class="banner warn">${esc(entryMsg.form)}</div>` : ""}
     <div class="factions"><button class="btn pri" type="submit">${editId ? "수정 저장 후 계산" : "등록하고 계산"}</button>${editId ? '<button class="btn" type="button" data-act="cancel">취소</button>' : '<button class="btn" type="button" data-act="reset">지우기</button>'}
-    <span class="mut">빈 칸은 '미입력'으로 두고 추정하지 않습니다 · 필요한 값이 없으면 '분석 대기'로 표시</span></div></form>`, `금액 단위 ${U}`);
+    <span class="mut">빈 칸은 추정하지 않고 비워 둡니다 · 순위에 필요한 값이 없으면 '분석 대기'로 남습니다</span></div></form>`, `금액 단위 ${U}`);
   // list
   h += card("직접 입력한 설비", table([
     {h: "순위", n: 1, f: (r) => r.rank ? `<b>${r.rank}</b>` : '<span class="mut">—</span>'},
     {h: "설비", f: (r) => `<b>${esc(r.name)}</b><div class="mut">${esc(r.site_name || "")}${r.type_name ? " · " + esc(r.type_name) : ""}</div>`},
-    {h: "평가 상태", f: (r) => statusPill(r.status)},
+    {h: term("평가 상태"), f: (r) => statusPill(r.status)},
     {h: "최적 대안", cls: () => "nw", f: (r) => esc(r.best || "—")},
     {h: "투자비", n: 1, f: (r) => num(r.capex)}, {h: "NPV", n: 1, cls: (r) => tone(r.npv), f: (r) => signed(r.npv)},
     {h: "종합", n: 1, f: (r) => r.total == null ? "—" : num(r.total, 1)},
@@ -699,26 +785,92 @@ function entry() {
   ], loc, {click: true, empty: "아직 직접 입력한 설비가 없습니다 — 위 양식으로 등록하세요"}), "행을 누르면 오른쪽에 계산 근거");
   // settings
   const sv = (k) => na(st[k]) ? "" : st[k];
-  h += '<div class="row2">' + card("계산 설정 (이 브라우저에서만)", `<form id="setform" class="fgrid" style="grid-template-columns:1fr 1fr">
-      <label class="fld"><span>경제성 만점 기준값 (NPV ÷ 투자비)</span><input data-s="r_full" value="${esc(sv("r_full"))}" inputmode="decimal" placeholder="${na(ORIG.policy.economics_full_ratio) ? "FIC: 미설정" : "FIC: " + ORIG.policy.economics_full_ratio}"><small>회사 투자 기준이 정해지기 전에는 임시 값 — 시험용</small></label>
-      <label class="fld"><span>연간 예산 (${esc(U)})</span><input data-s="annual_budget" value="${esc(sv("annual_budget"))}" inputmode="decimal" placeholder="${na(ORIG.policy.annual_budget) ? "FIC: 미설정" : "FIC: " + num(ORIG.policy.annual_budget)}"><small>비우면 FIC 파일 값 사용</small></label>
-      <div class="factions" style="grid-column:1/-1"><button class="btn pri" type="submit">적용</button><button class="btn" type="button" data-act="set-clear">FIC 값으로 되돌리기</button></div></form>
-      ${!na(st.r_full) ? '<div class="banner warn" style="margin-top:10px">경제성 만점 기준값을 이 브라우저에서 임시로 정했습니다. 회사 투자 기준으로 확정된 값이 아니므로 순위는 참고용입니다.</div>' : ""}`,
-      "FIC 정책은 바뀌지 않음") +
-    card("저장 · 내보내기", `<div class="acts">
+  h += card("저장 · 내보내기", `<div class="acts">
       <button class="btn pri" data-act="save-html">HTML로 저장 (입력 포함)</button>
       <button class="btn" data-act="export-csv">FIC 가져오기용 CSV</button>
       <button class="btn" data-act="export-json">JSON 백업</button>
       <label class="btn filebtn">JSON 불러오기<input type="file" accept=".json,application/json" id="importfile"></label>
       ${LS.entries.length || !na(st.r_full) || !na(st.annual_budget) ? (pendingDel === "*" ? '<button class="btn danger" data-act="clear-yes">정말 모두 지우기</button> <button class="btn" data-act="del-no">취소</button>' : '<button class="btn" data-act="clear">입력 모두 지우기</button>') : ""}</div>
       <ul class="notes"><li><b>HTML로 저장</b>: 지금 입력값이 들어간 새 HTML 파일 — 다른 사람에게 보내거나 다른 PC에서 그대로 열기</li>
-      <li><b>CSV</b>: FIC › Data Management › Data Import 의 '설비 대장' 시트 형식 (사업장·설비 분류·용량 단위는 FIC에 등록된 이름이어야 함). 고장 건수·비용 합계는 CSV에 넣지 않고 비고에만 적음 — FIC에는 '고장·정지 이력' 시트에 건별로 입력</li>
-      <li>마지막 저장: ${LS.saved_at ? esc(LS.saved_at.slice(0, 16).replace("T", " ")) : "—"}${storeOk ? " · 이 브라우저" : ""}</li></ul>`) + "</div>";
-  h += card("계산 방식", `<ul class="notes"><li>FIC Python 엔진(LCC · E03 AI Investment Analyst · E04 예산)을 그대로 옮긴 계산 — 같은 입력이면 같은 결과인지 자동 테스트로 확인</li>
+      <li><b>CSV</b>: 회사 FIC 시스템에 올릴 때 쓰는 '설비 대장' 형식 (사업장·설비 분류·용량 단위는 FIC에 등록된 이름이어야 함). 고장 건수·비용 합계는 CSV에 넣지 않고 비고에만 적음 — FIC에는 '고장·정지 이력' 시트에 건별로 입력</li>
+      <li>마지막 저장: ${LS.saved_at ? esc(LS.saved_at.slice(0, 16).replace("T", " ")) : "—"}${storeOk ? " · 이 브라우저" : ""}</li></ul>`);
+  h += card("계산 방식", `<ul class="notes"><li>회사 FIC 시스템의 계산식(수명주기 비용 · 투자 우선순위 · 예산 배분)을 그대로 옮긴 계산 — 같은 입력이면 같은 결과인지 자동 테스트로 확인</li>
     <li>대안: 현행 유지 / 동일 사양 교체 / 고효율 교체 (개선률 = 투자 정책 기본값 ${rate(pol.efficiency_gain, 0)}, 설비 효율 데이터는 이 화면에서 받지 않음)</li>
     <li>고장·정지 비용: 실측 이력 ${dflt((pol.assumptions || {}).failure_cost_min_years, 3)}년 이상이고 비용 합계가 있을 때만 현행 유지 대안에 반영, 아니면 미반영</li>
     <li>경제성 기준(분석기간 · 할인율 · 상승률)은 이 파일을 내보낸 시점의 FIC 기준 그대로 · FIC 설비의 계산 결과는 바꾸지 않고, 순위만 직접 입력분과 함께 다시 매김</li>
     <li>데이터 충분도는 '직접 입력'으로 표시 (운영 측정·효율 데이터 없음)</li></ul>`);
+  return h;
+}
+
+/* ---------------------------------------------------------- getting started + criteria (screens only, no calculation) */
+function stepState() {
+  return {entry: A.length > 0, settings: !na(D.policy.economics_full_ratio), budget: !na(D.policy.annual_budget)};
+}
+function waitReasons() {
+  const cnt = {};
+  A.filter((r) => r.status !== READY).forEach((r) => (r.missing || []).forEach((m) => { cnt[m] = (cnt[m] || 0) + 1; }));
+  return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).map((m) => ({m, n: cnt[m]}));
+}
+function msgBanner() {
+  if (!entryMsg || !entryMsg.t) return "";
+  return `<div class="banner ${entryMsg.warn ? "warn" : ""}">${esc(entryMsg.t)}${(entryMsg.go || []).length ? "<br>" + entryMsg.go.map((g) => go(g[0], g[1], g[2])).join("") : ""}</div>`;
+}
+function start() {
+  const st = stepState(), loc = A.filter((r) => r.local).length, fic = A.length - loc;
+  const ready = D.analysis.ready_count, total = D.analysis.total_count;
+  const step = (n, title, ok, state, desc, btn, optional) => `<div class="step ${ok ? "done" : optional ? "" : "todo"}"><div class="sn">${n}</div><h3>${title}</h3>
+    <div class="st ${ok ? "pos" : optional ? "mut" : "neg"}">${ok ? "✓ " : "○ "}${state}</div><p>${desc}</p>${btn}</div>`;
+  let h = `<div class="banner"><b>이 화면은 설비 교체·개선 투자를 어디부터 할지 정해 주는 도구입니다.</b> 아래 3단계 순서대로 쓰면 됩니다. 설치할 것은 없고, 입력값은 이 브라우저에만 저장되어 어디로도 전송되지 않습니다.</div>`;
+  h += '<div class="steps">' +
+    step("1단계", "설비 입력", st.entry, st.entry ? `설비 ${num(A.length)}개 (파일에 있던 ${num(fic)}개 + 직접 입력 ${num(loc)}개)` : "입력된 설비가 없습니다",
+      "설비 이름, 설치연도, 내용연수, 상태, 연간 에너지비, 교체비를 넣습니다. 엑셀에서 옮겨 적어도 됩니다.", go("entry", st.entry ? "설비 더 입력하기" : "설비 입력하러 가기", !st.entry)) +
+    step("2단계", "기준 설정", st.settings, st.settings ? `${term("경제성 만점 기준값")} ${num(D.policy.economics_full_ratio, 2)}` + (st.budget ? ` · 연간 예산 ${num(D.policy.annual_budget)} ${esc(U)}` : " · 연간 예산 미설정")
+      : `${term("경제성 만점 기준값")}이 비어 있습니다`,
+      st.settings ? "기준값이 있어 순위를 계산합니다. 연간 예산을 넣으면 예산 안에서 어떤 설비를 고를지도 비교합니다."
+        : "<b>이 값이 없으면 설비를 입력해도 순위가 나오지 않습니다.</b> 회사 기준이 아직 없으면 시험용 값으로 먼저 결과를 볼 수 있습니다.",
+      go("settings", "기준 설정하러 가기", st.entry && !st.settings)) +
+    step("3단계", "결과 보기", ready > 0, ready > 0 ? `순위가 나온 설비 ${num(ready)} / ${num(total)}개` : `순위가 나온 설비가 아직 없습니다 (0 / ${num(total)})`,
+      ready > 0 ? "투자 우선순위에서 1순위부터 확인하고, 설비를 누르면 오른쪽에 계산 근거가 나옵니다." : "1·2단계를 마치면 여기에서 결과를 볼 수 있습니다.",
+      go("priority", "투자 우선순위 보기", st.entry && st.settings), !(st.entry && st.settings)) + "</div>";
+  const why = waitReasons();
+  if (total && ready < total && why.length) h += card("순위에 아직 들어가지 못한 이유", `<ul class="notes">${why.slice(0, 6).map((w) => `<li><b>${esc(w.m)}</b> 없음 — 설비 ${w.n}개</li>`).join("")}</ul>
+    <div style="margin-top:8px">${why.some((w) => /만점/.test(w.m)) ? go("settings", "기준값 넣기", 1) + " " : ""}${why.some((w) => !/만점/.test(w.m)) ? go("entry", "빠진 값 채우기") : ""}</div>`, `${num(total - ready)}개 대기`);
+  h += '<div class="row2">' + card("메뉴 안내", `<dl class="gloss">
+      <dt>설비 입력</dt><dd>설비를 등록·수정·삭제하고, 다른 PC로 옮길 파일로 저장합니다</dd>
+      <dt>기준 설정</dt><dd>순위 계산에 필요한 기준값과 연간 예산을 정합니다</dd>
+      <dt>투자 우선순위</dt><dd>어떤 설비부터 투자할지 점수와 순위로 보여 줍니다</dd>
+      <dt>예산 배분 비교</dt><dd>정한 예산 안에서 순위대로 고를 때와 이익이 가장 큰 조합을 비교합니다</dd>
+      <dt>설비 수명 현황</dt><dd>내용연수를 넘었거나 곧 넘는 설비를 보여 줍니다</dd>
+      <dt>투자사업 현황</dt><dd>회사 FIC 시스템에 등록된 투자사업의 예산·집행 현황 (이 파일에서는 보기만 가능)</dd>
+      <dt>승인 현황 · 판단 검증</dt><dd>참고용 기록입니다. 회사 FIC 시스템에서 입력한 내용만 보입니다</dd></dl>`) +
+    card("자주 나오는 용어", `<dl class="gloss">${Object.keys(GLOSS).map((k) => `<dt>${esc(k)}</dt><dd>${esc(GLOSS[k])}</dd>`).join("")}</dl>`) + "</div>";
+  return h;
+}
+function settingsPane() {
+  if (!FE) return '<div class="banner warn"><b>이 파일에는 계산 엔진이 없습니다.</b> 최신 버전으로 다시 받아 주세요.</div>';
+  const pol = D.policy, st = LS.settings, sv = (k) => na(st[k]) ? "" : st[k];
+  const fileR = ORIG.policy.economics_full_ratio, fileB = ORIG.policy.annual_budget;
+  let h = msgBanner();
+  h += `<div class="banner">순위를 계산하려면 <b>${term("경제성 만점 기준값")}</b>이 꼭 필요하고, <b>연간 예산</b>은 넣으면 '예산 배분 비교'가 열립니다. 여기서 바꾼 값은 <b>이 브라우저에서만</b> 쓰이고 회사 FIC 시스템의 기준은 바뀌지 않습니다.</div>`;
+  h += '<div class="kpis">' +
+    kpi("경제성 만점 기준값", na(pol.economics_full_ratio) ? '<span class="neg">미설정</span>' : num(pol.economics_full_ratio, 2), na(st.r_full) ? (na(fileR) ? "필수 · 아직 정하지 않음" : "파일에 들어 있던 값") : "이 브라우저에서 정한 시험용 값") +
+    kpi("연간 예산", na(pol.annual_budget) ? '<span class="mut">미설정</span>' : num(pol.annual_budget), na(st.annual_budget) ? (na(fileB) ? "선택 · 비어 있으면 예산 비교 없음" : "파일에 들어 있던 값") : "이 브라우저에서 정한 값 · " + esc(U)) +
+    kpi("순위가 나온 설비", `${num(D.analysis.ready_count)} / ${num(D.analysis.total_count)}`, "기준값을 넣으면 바로 다시 계산") + "</div>";
+  h += card("기준 입력", `<form id="setform" class="fgrid" style="grid-template-columns:1fr 1fr">
+      <label class="fld"><span>경제성 만점 기준값 (NPV ÷ 투자비) <b class="neg">*</b></span><input data-s="r_full" value="${esc(sv("r_full"))}" inputmode="decimal" placeholder="${na(fileR) ? "예: 1.0" : "파일 값: " + fileR}">
+        <small>예: 1.0 이면 NPV가 투자비만큼 나올 때 경제성 100점, 0.5 면 투자비의 절반만 나와도 100점. 회사 투자 기준이 정해지기 전에는 시험용입니다.</small></label>
+      <label class="fld"><span>연간 예산 (${esc(U)})</span><input data-s="annual_budget" value="${esc(sv("annual_budget"))}" inputmode="decimal" placeholder="${na(fileB) ? "예: 3000" : "파일 값: " + num(fileB)}">
+        <small>한 해에 설비 투자에 쓸 수 있는 금액. 비워 두면 예산 비교를 하지 않습니다.</small></label>
+      <div class="factions" style="grid-column:1/-1"><button class="btn pri" type="submit">적용하고 다시 계산</button><button class="btn" type="button" data-act="set-clear">파일 값으로 되돌리기</button></div></form>
+      ${!na(st.r_full) ? '<div class="banner warn" style="margin-top:10px">경제성 만점 기준값을 이 브라우저에서 시험용으로 정했습니다. 회사 투자 기준으로 확정된 값이 아니므로 순위는 참고용입니다.</div>' : ""}`, "이 브라우저에서만 적용");
+  const a = D.basis.assumptions || {};
+  h += card("이 파일에 고정된 계산 기준 (여기서는 바꿀 수 없음)", `<dl class="gloss">
+      <dt>분석기간</dt><dd>${a.analysis_years || "—"}년 동안의 비용과 절감을 비교</dd>
+      <dt>할인율</dt><dd>${rate(a.discount_rate)} — 미래의 돈을 오늘 가치로 바꿀 때 쓰는 비율</dd>
+      <dt>에너지 가격 상승률</dt><dd>${rate(a.energy_escalation)}/년 (비관 · 기준 · 낙관 시나리오도 함께 계산)</dd>
+      <dt>점수 가중치</dt><dd>${W_KEYS.map((k) => `${esc(WL[k] || k)} ${(pol.weights || {})[k]}%`).join(" · ")}</dd></dl>
+      <ul class="notes"><li>이 값들은 회사 FIC 시스템에서 정해 파일에 들어 있습니다. 자세한 값은 오른쪽 '기준 · 정책'에서 볼 수 있습니다.</li></ul>`);
+  h += `<div>${go("priority", "결과 보러 가기 (투자 우선순위)", 1)}</div>`;
   return h;
 }
 
@@ -736,7 +888,7 @@ function entryAct(act, el) {
     pendingDel = null; saveLocal(); recompute(); entryMsg = {t: `'${x ? x.name : ""}' 을(를) 삭제하고 다시 계산했습니다.`}; render(); return;
   }
   if (act === "clear-yes") { LS = {saved_at: null, entries: [], settings: {r_full: null, annual_budget: null}}; editId = null; draft = {}; pendingDel = null; saveLocal(); recompute(); entryMsg = {t: "직접 입력한 설비와 계산 설정을 모두 지웠습니다. FIC 결과만 표시합니다."}; render(); return; }
-  if (act === "set-clear") { LS.settings = {r_full: null, annual_budget: null}; saveLocal(); recompute(); entryMsg = {t: "계산 설정을 FIC 파일 값으로 되돌렸습니다."}; render(); return; }
+  if (act === "set-clear") { LS.settings = {r_full: null, annual_budget: null}; saveLocal(); recompute(); entryMsg = {t: "기준을 파일에 들어 있던 값으로 되돌렸습니다."}; render(); return; }
   try {
     if (act === "export-json") download(`FIC_입력백업_${stamp()}.json`, JSON.stringify({format: "fic-dashboard-entries", version: 1, ...LS}, null, 2), "application/json");
     else if (act === "export-csv") download(`FIC_설비대장_직접입력_${stamp()}.csv`, entriesCsv(), "text/csv");
@@ -775,8 +927,10 @@ function submitEntry() {
     if (editId) LS.entries = LS.entries.map((e) => (e.id === editId ? x : e)); else LS.entries.push(x);
     saveLocal(); recompute();
     const r = byId[id];
-    entryMsg = {t: `'${x.name}' ${editId ? "수정" : "등록"} · ${r ? (r.rank ? r.rank + "순위 · " : "") + r.verdict : ""}`};
+    entryMsg = {t: `'${x.name}' ${editId ? "수정" : "등록"} · ${r ? (r.rank ? r.rank + "순위 · " : "") + r.verdict : ""}`,
+      go: r && r.rank ? [["priority", "투자 우선순위에서 보기", 1]] : na(D.policy.economics_full_ratio) ? [["settings", "다음: 기준 설정", 1]] : []};
     editId = null; draft = {}; selected = id; side = "detail"; render();
+    try { window.scrollTo(0, 0); } catch (err) { /* ignore */ }   /* the result message and its next-step button sit at the top */
   } catch (err) { entryMsg = {form: String(err && err.message || err)}; draft = src; render(); }
 }
 function submitSettings() {
@@ -785,9 +939,10 @@ function submitSettings() {
     const r = blank(g("r_full")) ? null : parseField({l: "경제성 만점 기준값", k: "num"}, g("r_full"));
     if (r !== null && r <= 0) throw new Error("경제성 만점 기준값은 0보다 커야 합니다.");
     const b = blank(g("annual_budget")) ? null : parseField({l: "연간 예산", k: "num"}, g("annual_budget"));
-    LS.settings = {r_full: r, annual_budget: b}; saveLocal(); recompute(); entryMsg = {t: "계산 설정을 적용하고 다시 계산했습니다."};
+    LS.settings = {r_full: r, annual_budget: b}; saveLocal(); recompute(); entryMsg = {t: `기준을 적용하고 다시 계산했습니다 · 순위가 나온 설비 ${D.analysis.ready_count} / ${D.analysis.total_count}개`, go: [["priority", "투자 우선순위 보기", 1]]};
   } catch (err) { entryMsg = {t: String(err && err.message || err), warn: 1}; }
   render();
+  try { window.scrollTo(0, 0); } catch (err) { /* ignore */ }
 }
 document.addEventListener("submit", (e) => {
   if (e.target.id === "entryform") { e.preventDefault(); submitEntry(); }
@@ -822,12 +977,43 @@ function sideBasis() {
   return h;
 }
 
+/* plain-language reading of numbers already in the row: no new formula, only signs and comparisons */
+function detailSummary(r) {
+  const yrs = YEARS(), w = D.policy.weights || {}, sc = r.scores || {};
+  const why = [], todo = [];
+  if (r.rank == null) {
+    todo.push((r.missing || []).length ? `빠진 값 채우기: ${esc(r.missing.join(", "))}` : "계산에 필요한 값을 확인하세요");
+    if ((r.missing || []).some((m) => /만점/.test(m))) todo.push("2단계 '기준 설정'에서 경제성 만점 기준값 넣기");
+    return `<h3>${esc(r.verdict || r.status || "")}</h3><div class="lbl">다음에 할 일</div><ul>${todo.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+  }
+  if (!na(r.npv)) why.push(r.npv > 0
+    ? `<b>돈:</b> ${esc(r.best || "교체")}하면 ${yrs}년간 현행 유지보다 <b class="pos">${money(r.npv)} 이익</b>${na(r.simple_payback) ? "" : ` · ${num(r.simple_payback, 1)}년이면 투자비 회수`}`
+    : `<b>돈:</b> 돈만 보면 ${yrs}년간 현행 유지보다 <b class="neg">${money(r.npv)} 불리</b>${na(r.simple_payback) ? "" : ` · 회수에 ${num(r.simple_payback, 1)}년${!na(yrs) && r.simple_payback > yrs ? " (분석기간보다 김)" : ""}`}`);
+  const sv = Object.values(r.scenarios || {}).filter((v) => !na(v));
+  if (sv.length) why.push(sv.every((v) => v > 0) ? "<b>에너지값:</b> 덜 오르든 더 오르든 이익 — 결론이 흔들리지 않음"
+    : sv.every((v) => v <= 0) ? "<b>에너지값:</b> 더 올라도 손해 — 에너지 절감만으로는 회수가 어려움"
+    : "<b>에너지값:</b> 에너지값에 따라 이익·손해가 바뀜 — 가격 전망을 확인하고 판단");
+  if (/초과|임박/.test(r.life_state || "")) why.push(`<b>노후:</b> ${esc(r.life_state)} (사용 ${na(r.age) ? "—" : r.age}년 / 내용연수 ${na(r.design_life) ? "—" : r.design_life}년)${r.failure && r.failure.applied ? ` · 실측 고장 비용 연 ${money(r.failure.annual)}` : ""}`);
+  const top = W_KEYS.filter((k) => !na(sc[k])).map((k) => ({k, v: sc[k] * (w[k] || 0) / 100})).sort((a, b) => b.v - a.v)[0];
+  if (top) why.push(`<b>순위를 올린 요인:</b> ${esc(WL[top.k] || top.k)} ${num(sc[top.k], 0)}점 (가중치 ${w[top.k]}%)`);
+  const notes = (r.notes || []).join(" ");
+  if (/같다고 가정|견적/.test(notes)) todo.push("고효율 교체 <b>견적</b>을 받아 투자비를 넣고 다시 계산 (지금은 동일 사양 교체비로 가정)");
+  if (r.gain_source === "정책 기본값" || /정책 기본값/.test(r.gain_detail || "")) todo.push(`고효율 설비의 실제 효율 자료 확보 (지금은 에너지 ${rate(r.gain, 0)} 절감으로 가정)`);
+  if (!na(r.npv) && r.npv > 0) todo.push("투자 제안으로 올릴지 검토 — 예산 배분 비교에서 예산 안에 드는지 확인");
+  else if (/초과|임박/.test(r.life_state || "")) todo.push("돈이 아닌 이유(노후·안전·고장)로 교체할지 판단하고, 그 이유를 기록");
+  else todo.push("지금은 현행 유지 · 상태 변화나 고장이 생기면 다시 확인");
+  return `<h3>${esc(r.verdict || "")}</h3><div class="lbl">이유</div><ul>${why.map((x) => `<li>${x}</li>`).join("")}</ul>
+    <div class="lbl">다음에 할 일</div><ul>${todo.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+}
 function sideDetail() {
   const r = byId[selected];
-  if (!r) return card("설비 상세", '<div class="empty">투자 우선순위 표나 판단 맵에서 설비를 선택하세요</div>');
-  let h = `<div class="banner"><b>${r.rank ? r.rank + "순위 · " : ""}${esc(r.name)}</b>${r.local ? ' <span class="pill amber">직접 입력</span>' : ""}<br>${esc(r.verdict || "")}</div>`;
-  h += `<div class="mini"><div><div class="l">종합점수</div><div class="v">${r.total == null ? "—" : num(r.total, 1)}</div></div><div><div class="l">최적 대안 NPV</div><div class="v ${tone(r.npv)}">${signed(r.npv)}</div></div>
-    <div><div class="l">투자비</div><div class="v">${num(r.capex)}</div></div><div><div class="l">IRR · 회수기간</div><div class="v">${pct(r.irr_pct)} · ${na(r.simple_payback) ? "—" : num(r.simple_payback, 1) + "년"}</div></div></div>`;
+  if (!r) return card("설비 상세", '<div class="empty">투자 우선순위 표나 판단 맵에서 설비를 누르면 여기에 계산 근거가 나옵니다</div>');
+  let h = card(`판단 요약 <span class="pill ${r.rank ? "blue" : ""}">${r.rank ? r.rank + "순위 (검토 순서)" : esc(r.status || "")}</span>${r.local ? ' <span class="pill amber">직접 입력</span>' : ""}`, detailSummary(r));
+  const yrs = YEARS(), pb = r.simple_payback;
+  h += `<div class="mini"><div><div class="l">${term("종합점수")}</div><div class="v">${r.total == null ? "—" : num(r.total, 1)}</div><div class="d">${r.total == null ? "아직 계산 전" : "100점 만점 · 높을수록 먼저 검토"}</div></div>
+    <div><div class="l">최적 대안 ${term("NPV")}</div><div class="v ${tone(r.npv)}">${signed(r.npv)}</div><div class="d">${na(r.npv) ? "아직 계산 전" : r.npv > 0 ? `${yrs}년간 현행 유지보다 이익` : r.npv < 0 ? `${yrs}년간 현행 유지보다 불리` : "현행 유지와 같음"}</div></div>
+    <div><div class="l">${term("투자비")}</div><div class="v">${num(r.capex)}</div><div class="d">${na(r.capex) ? "교체비·투자비 추정 필요" : esc(U)}</div></div>
+    <div><div class="l">${term("IRR")} · ${term("회수기간")}</div><div class="v">${pct(r.irr_pct)} · ${na(pb) ? "—" : num(pb, 1) + "년"}</div><div class="d">${na(pb) ? "&nbsp;" : !na(yrs) && pb > yrs ? `분석기간 ${yrs}년 안에 회수 못 함` : !na(yrs) ? `분석기간 ${yrs}년 안에 회수` : "&nbsp;"}</div></div></div>`;
   h += card("설비 정보", `<dl class="kv"><dt>사업장</dt><dd>${esc(r.site_name || "—")}</dd><dt>종류</dt><dd>${esc(r.type_name || "—")}</dd><dt>평가 상태</dt><dd>${statusPill(r.status)}</dd>
     <dt>내용연수 판정</dt><dd>${lifePill(r.life_state)}</dd><dt>사용 / 내용연수</dt><dd>${na(r.age) ? "—" : r.age} / ${na(r.design_life) ? "—" : r.design_life}년</dd>
     <dt>상태점수</dt><dd>${num(r.condition)}</dd><dt>연 고장 횟수</dt><dd>${num(r.failures_per_year, 1)}</dd><dt>데이터 충분도</dt><dd>${esc(r.sufficiency || "—")}</dd></dl>`);
@@ -858,7 +1044,7 @@ function sideData() {
   h += card("이 파일에 대해", `<dl class="kv"><dt>생성</dt><dd>${esc(M.generated_at)}</dd><dt>기준 연도</dt><dd>${M.current_year}</dd><dt>금액 단위</dt><dd>${esc(U)} (${esc(M.currency)})</dd>
     <dt>사업장 · 사업</dt><dd>${P.sites.length} · ${P.projects.length}</dd><dt>설비</dt><dd>${AS.length}</dd></dl>
     <ul class="notes"><li>FIC에서 내보낸 시점의 결과입니다. FIC 설비의 값을 바꾸려면 FIC에서 수정한 뒤 다시 내보내세요.</li>
-    <li>FIC 설비의 숫자는 FIC 계산 엔진(LCC · E03 · E04) 결과 그대로입니다. ⑦ 데이터 입력에서 등록한 설비만 이 파일 안에서 같은 계산식으로 계산합니다 (직접 입력 ${num(A.filter((r) => r.local).length)}개).</li>
+    <li>파일에 들어 있던 설비의 숫자는 회사 FIC 시스템의 계산 결과 그대로입니다. '설비 입력'에서 등록한 설비만 이 파일 안에서 같은 계산식으로 계산합니다 (직접 입력 ${num(A.filter((r) => r.local).length)}개).</li>
     <li>인터넷 연결 없이 열립니다.</li></ul>`);
   if (M.note) h += `<div class="banner warn">${esc(M.note)}</div>`;
   h += card("한계 · 미완성", `<ul class="notes"><li>현행 유지 대안의 고장·정지 비용은 실측 이력 ${dflt((D.policy.assumptions || {}).failure_cost_min_years, 3)}개 연도 이상일 때만 반영</li><li>고효율 교체 투자비는 견적이 없으면 동일 사양 교체비로 가정</li><li>법규 점검 데이터 미반영 (긴급성 = 내용연수만) — 추가 검증 필요</li><li>ESCO · 생산량 보정 · M&amp;V — 미완성</li></ul>`);
@@ -871,12 +1057,12 @@ function chips() {
   const p = D.policy, ch = [`<span class="chip">생성 ${esc(M.generated_at)}</span>`,
     `<span class="chip blue">경제성 기준 ${D.basis.version ? "v" + D.basis.version : "기본값"} · ${D.basis.assumptions.analysis_years}년 · ${rate(D.basis.assumptions.discount_rate)}</span>`,
     `<span class="chip blue">투자 정책 ${p.version ? "v" + p.version : "기본값"}</span>`,
-    `<span class="chip ${D.analysis.ready_count ? "green" : "amber"}">평가 가능 ${D.analysis.ready_count}/${D.analysis.total_count}</span>`];
+    `<span class="chip ${D.analysis.ready_count ? "green" : "amber"}">순위 나온 설비 ${D.analysis.ready_count}/${D.analysis.total_count}</span>`];
   if ([...P.sites, ...P.projects].some((x) => /\[DEMO\]/.test(x.name || "")) || A.some((r) => /\[DEMO\]/.test(r.site_name || ""))) ch.push('<span class="chip amber">DEMO 데이터 포함</span>');
   if (M.note) ch.push(`<span class="chip red" title="${esc(M.note)}">예시 값 포함</span>`);
   const nl = A.filter((r) => r.local).length;
   if (nl) ch.push(`<span class="chip amber">직접 입력 ${nl}개 포함</span>`);
-  if (!na(LS.settings.r_full) || !na(LS.settings.annual_budget)) ch.push('<span class="chip amber">계산 설정 임시 값</span>');
+  if (!na(LS.settings.r_full) || !na(LS.settings.annual_budget)) ch.push('<span class="chip amber">시험용 기준값 사용 중</span>');
   return ch.join("");
 }
 function safe(f) {
@@ -884,8 +1070,10 @@ function safe(f) {
 }
 function render() {
   $("#chips").innerHTML = chips();
-  $("#tabs").innerHTML = PANES.map((p, i) => `<button class="tab ${p.id === cur ? "on" : ""}" data-tab="${p.id}"><span class="n">${"①②③④⑤⑥⑦⑧"[i]}</span>${p.t}</button>`).join("");
-  $("#main").innerHTML = PANES.map((p) => `<section class="pane ${p.id === cur ? "on" : ""}" id="p-${p.id}"><h2 class="ptitle">${p.t}</h2>${safe(p.f)}</section>`).join("");
+  const done = stepState();
+  $("#tabs").innerHTML = PANES.map((p, i) => (i === 0 || PANES[i - 1].g !== p.g ? `<div class="nl">${p.g}</div>` : "") +
+    `<button class="tab ${p.id === cur ? "on" : ""}" data-tab="${p.id}">${p.t}${p.id === "entry" || p.id === "settings" ? `<span class="n" style="margin-left:auto">${done[p.id] ? "✓" : "○"}</span>` : ""}</button>`).join("");
+  $("#main").innerHTML = PANES.map((p) => `<section class="pane ${p.id === cur ? "on" : ""} ${p.noprint ? "noprint" : ""}" id="p-${p.id}"><h2 class="ptitle">${p.t}</h2>${safe(p.f)}</section>`).join("");
   renderSide();
 }
 function renderSide() {
@@ -898,7 +1086,7 @@ document.addEventListener("click", (e) => {
   if (act) { e.preventDefault(); entryAct(act.dataset.act, act); return; }
   const t = e.target.closest("[data-tab]"), s = e.target.closest("[data-side]"), sel = e.target.closest("[data-sel]");
   if (t) {
-    cur = t.dataset.tab; render();
+    cur = t.dataset.tab; entryMsg = null; render();
     try { history.replaceState(null, "", "#" + cur); } catch (err) { /* preview windows (sandboxed iframe) block URL changes */ }
     try { window.scrollTo(0, 0); } catch (err) { /* ignore */ }
   }
