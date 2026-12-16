@@ -65,7 +65,9 @@ def _snapshot(monkeypatch, sqlite_path=None, url=""):
     num = lambda df: df.select_dtypes("number").round(6).reset_index(drop=True)
     return {
         "counts": db.table_counts(),
-        "sites": db.list_sites()[["id", "name", "is_demo"]].reset_index(drop=True),
+        # compared by id: the screen sorts by name, and name order follows the database collation
+        # (SQLite = byte order, PostgreSQL = server locale, e.g. en_US.UTF-8 vs C.UTF-8), which is not a copy error
+        "sites": db.list_sites()[["id", "name", "is_demo"]].sort_values("id").reset_index(drop=True),
         "pm": num(pm_service.portfolio_table()),
         "assets": num(lifecycle_service.assets(current_year=2026)),
         "country": num(global_metrics.country_table()),
