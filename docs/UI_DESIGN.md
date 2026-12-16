@@ -68,3 +68,8 @@ Old `#hash` ids still open the same screens; the file opens on 시작하기.
 - Terms (NPV, IRR, 회수기간, 투자비, 종합점수, 최적 대안, 내용연수, 경제성 만점 기준값, 평가 상태) have hover explanations;
   status pills explain each state. Form fields needed for ranking carry a '순위' tag.
 - Screens and wording only: snapshot JSON, engine and calculations unchanged.
+- Result screens open with a collapsible "이 화면 읽는 법" list. The priority screen states that rank = review order,
+  not profit order. The budget screen opens with a one-line conclusion (② empty / same as ① / what ② adds and drops).
+- Asset detail opens with a 판단 요약 card: the verdict, reasons (NPV sign and size, scenario signs, life state,
+  largest weighted score) and next steps (quote for high-efficiency replacement, efficiency data, propose or record a
+  non-economic reason). It only reads fields already in the row; no new formula. Number tiles carry a plain reading.
