@@ -1,0 +1,52 @@
+# PR 자동 점검: SQLite 와 PostgreSQL 두 가지로 전체 테스트를 실행합니다.
+# FIC_CI=1 → HTML 계산 일치 테스트에 필요한 Node.js 가 없으면 건너뛰지 않고 실패합니다.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: 테스트 (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgresql]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fic
+          POSTGRES_PASSWORD: fic
+          POSTGRES_DB: fic_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fic" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      FIC_CI: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 설치
+        run: pip install -r requirements-dev.txt
+      - name: 테스트 실행 (SQLite)
+        if: matrix.db == 'sqlite'
+        run: python -m pytest -q -rs
+      - name: 테스트 실행 (PostgreSQL)
+        if: matrix.db == 'postgresql'
+        env:
+          FIC_TEST_DATABASE_URL: postgresql://fic:fic@localhost:5432/fic_test
+        run: python -m pytest -q -rs

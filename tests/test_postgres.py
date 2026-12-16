@@ -62,10 +62,13 @@ def _snapshot(monkeypatch, sqlite_path=None, url=""):
     monkeypatch.setattr(config, "DATABASE_URL", url)
     if sqlite_path:
         monkeypatch.setattr(config, "DB_PATH", sqlite_path)
-    num = lambda df: df.select_dtypes("number").round(6).reset_index(drop=True)
+    # rows compared in id order: screens sort by name, and name order follows the database collation
+    # (SQLite = byte order, PostgreSQL = server locale, e.g. en_US.UTF-8 vs C.UTF-8), which is not a copy error
+    by_id = lambda df: df.sort_values("id") if "id" in df.columns else df
+    num = lambda df: by_id(df.select_dtypes("number")).round(6).reset_index(drop=True)
     return {
         "counts": db.table_counts(),
-        "sites": db.list_sites()[["id", "name", "is_demo"]].reset_index(drop=True),
+        "sites": by_id(db.list_sites()[["id", "name", "is_demo"]]).reset_index(drop=True),
         "pm": num(pm_service.portfolio_table()),
         "assets": num(lifecycle_service.assets(current_year=2026)),
         "country": num(global_metrics.country_table()),

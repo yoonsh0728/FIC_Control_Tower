@@ -1,0 +1,321 @@
+{
+ "analyst_rows": [
+  {
+   "age": 22,
+   "best": "고효율 교체",
+   "capex": 7800.0,
+   "cum_capex": 7800.0,
+   "economics_score": 0.0,
+   "energy_saving_y1": 210.0,
+   "id": 1,
+   "irr_pct": -5.107455660498352,
+   "life_state": "내용연수 초과",
+   "missing": [],
+   "name": "터보냉동기 #1~#3",
+   "npv": -4473.922496093859,
+   "rank": 1,
+   "scenarios": {
+    "기준": -4473.922496093859,
+    "낙관": -4281.4466864932165,
+    "비관": -4650.248202539047
+   },
+   "simple_payback": 27.775304905190083,
+   "stability": 75.0,
+   "status": "투자 우선순위 평가 가능",
+   "total": 55.0,
+   "urgency": 100.0,
+   "verdict": "경제성 부족하나 내용연수 초과 — 교체 시기 검토 (고효율 교체 기준)",
+   "within_budget": false
+  },
+  {
+   "age": 17,
+   "best": "고효율 교체",
+   "capex": 1400.0,
+   "cum_capex": 9200.0,
+   "economics_score": 0.0,
+   "energy_saving_y1": 82.0,
+   "id": 2,
+   "irr_pct": 0.39223978926738734,
+   "life_state": "내용연수 초과",
+   "missing": [],
+   "name": "공기압축기 #1~#4",
+   "npv": -416.9112828467714,
+   "rank": 2,
+   "scenarios": {
+    "기준": -416.9112828467714,
+    "낙관": -341.75406195509163,
+    "비관": -485.76227298251183
+   },
+   "simple_payback": 16.738402678144432,
+   "stability": 75.0,
+   "status": "투자 우선순위 평가 가능",
+   "total": 38.83838383838384,
+   "urgency": 100.0,
+   "verdict": "경제성 부족하나 내용연수 초과 — 교체 시기 검토 (고효율 교체 기준)",
+   "within_budget": false
+  },
+  {
+   "age": 14,
+   "best": "고효율 교체",
+   "capex": 1100.0,
+   "cum_capex": 11350.0,
+   "economics_score": 0.0,
+   "energy_saving_y1": 65.0,
+   "id": 3,
+   "irr_pct": 0.49927622652850245,
+   "life_state": "정상",
+   "missing": [],
+   "name": "노통연관 보일러 #1~#2",
+   "npv": -320.7223583541481,
+   "rank": 5,
+   "scenarios": {
+    "기준": -320.7223583541481,
+    "낙관": -261.1465125253783,
+    "비관": -375.29936273003955
+   },
+   "simple_payback": 16.591251885369545,
+   "stability": 25.0,
+   "status": "투자 우선순위 평가 가능",
+   "total": 16.94191919191919,
+   "urgency": 35.0,
+   "verdict": "현행 유지 — 교체 경제성 부족",
+   "within_budget": false
+  },
+  {
+   "age": 16,
+   "best": "고효율 교체",
+   "capex": 250.0,
+   "cum_capex": 9450.0,
+   "economics_score": 0.0,
+   "energy_saving_y1": 12.0,
+   "id": 4,
+   "irr_pct": -1.9278253261252647,
+   "life_state": "내용연수 초과",
+   "missing": [],
+   "name": "공업용수 가압펌프",
+   "npv": -106.13335846538115,
+   "rank": 3,
+   "scenarios": {
+    "기준": -106.13335846538115,
+    "낙관": -95.13474077391592,
+    "비관": -116.20911311939199
+   },
+   "simple_payback": 20.424836601307174,
+   "stability": 50.0,
+   "status": "투자 우선순위 평가 가능",
+   "total": 25.0,
+   "urgency": 100.0,
+   "verdict": "경제성 부족하나 내용연수 초과 — 교체 시기 검토 (고효율 교체 기준)",
+   "within_budget": false
+  },
+  {
+   "age": 12,
+   "best": "고효율 교체",
+   "capex": 800.0,
+   "cum_capex": 10250.0,
+   "economics_score": 0.0,
+   "energy_saving_y1": 31.0,
+   "id": 5,
+   "irr_pct": -4.246617750630639,
+   "life_state": "내용연수 임박",
+   "missing": [],
+   "name": "검사실 항온항습기",
+   "npv": -428.3445093689015,
+   "rank": 4,
+   "scenarios": {
+    "기준": -428.3445093689015,
+    "낙관": -399.9314136659495,
+    "비관": -454.373542225096
+   },
+   "simple_payback": 25.300442757748257,
+   "stability": 50.0,
+   "status": "투자 우선순위 평가 가능",
+   "total": 22.8989898989899,
+   "urgency": 70.0,
+   "verdict": "경제성 부족하나 내용연수 임박 — 교체 시기 검토 (고효율 교체 기준)",
+   "within_budget": false
+  },
+  {
+   "age": 22,
+   "best": null,
+   "capex": null,
+   "cum_capex": null,
+   "economics_score": null,
+   "energy_saving_y1": null,
+   "id": 6,
+   "irr_pct": null,
+   "life_state": "정상",
+   "missing": [
+    "교체비 또는 투자비 추정",
+    "연간 에너지비"
+   ],
+   "name": "22.9kV 수변전",
+   "npv": null,
+   "rank": null,
+   "scenarios": {},
+   "simple_payback": null,
+   "stability": 25.0,
+   "status": "투자비 입력 필요",
+   "total": null,
+   "urgency": 36.666666666666664,
+   "verdict": "투자비 입력 필요 — 교체비 또는 투자비 추정, 연간 에너지비",
+   "within_budget": null
+  }
+ ],
+ "budget": {
+  "optimal": {
+   "capex": 0.0,
+   "ids": [],
+   "npv": 0.0,
+   "npv_opt": 0.0,
+   "npv_pess": 0.0,
+   "remaining": 3000.0,
+   "saving_y1": 0.0,
+   "score_sum": 0.0
+  },
+  "priority": {
+   "capex": 2450.0,
+   "ids": [
+    2,
+    4,
+    5
+   ],
+   "npv": -951.3891506810542,
+   "npv_opt": -836.820216394957,
+   "npv_pess": -1056.3449283269997,
+   "remaining": 550.0,
+   "saving_y1": 125.0,
+   "score_sum": 86.73737373737374
+  }
+ },
+ "budget_fixed": {
+  "optimal": {
+   "capex": 2550.5,
+   "ids": [
+    102,
+    104,
+    105
+   ],
+   "npv": 595.0,
+   "npv_opt": 770.0,
+   "npv_pess": 370.0,
+   "remaining": 49.5,
+   "saving_y1": 110.0,
+   "score_sum": 190.5
+  },
+  "priority": {
+   "capex": 2100.0,
+   "ids": [
+    101,
+    102
+   ],
+   "npv": 410.0,
+   "npv_opt": 540.0,
+   "npv_pess": 270.0,
+   "remaining": 500.0,
+   "saving_y1": 95.0,
+   "score_sum": 157.5
+  }
+ },
+ "lcc": [
+  {
+   "assumptions": {
+    "analysis_years": 20,
+    "basis": "nominal",
+    "discount_rate": 0.05,
+    "energy_escalation": 0.02,
+    "inflation_rate": 0.02,
+    "maintenance_escalation": 0.025
+   },
+   "case": "기본 교체 비교 (명목, 20년)",
+   "results": [
+    {
+     "discounted_payback": null,
+     "irr_pct": null,
+     "label": "유지",
+     "lcc": 2899.8495131933314,
+     "npv": 0.0,
+     "roi_pct": null,
+     "simple_payback": null,
+     "total_nominal_cost": 4813.581792598257
+    },
+    {
+     "discounted_payback": null,
+     "irr_pct": 3.465415398069661,
+     "label": "고효율 교체",
+     "lcc": 3031.0246518180747,
+     "npv": -131.17513862474448,
+     "roi_pct": 48.17740194565636,
+     "simple_payback": 22.581859239744077,
+     "total_nominal_cost": 4379.985175087351
+    }
+   ]
+  },
+  {
+   "assumptions": {
+    "analysis_years": 15,
+    "basis": "real",
+    "discount_rate": 0.05,
+    "energy_escalation": 0.03,
+    "inflation_rate": 0.02,
+    "maintenance_escalation": 0.025
+   },
+   "case": "실질 기준 · 15년 · 3개 대안",
+   "results": [
+    {
+     "discounted_payback": null,
+     "irr_pct": null,
+     "label": "유지",
+     "lcc": 2294.878386461128,
+     "npv": 0.0,
+     "roi_pct": null,
+     "simple_payback": null,
+     "total_nominal_cost": 2883.960773512459
+    },
+    {
+     "discounted_payback": 12.896278981579956,
+     "irr_pct": 6.8434823542007805,
+     "label": "부분 개선",
+     "lcc": 2253.456678684972,
+     "npv": 41.42170777615604,
+     "roi_pct": 42.937751524677466,
+     "simple_payback": 11.032990805840997,
+     "total_nominal_cost": 2755.1475189384264
+    },
+    {
+     "discounted_payback": null,
+     "irr_pct": 3.628984242314881,
+     "label": "전면 교체",
+     "lcc": 2638.5830412287273,
+     "npv": -163.87135284932583,
+     "roi_pct": 15.562014721369936,
+     "simple_payback": 16.384664810451916,
+     "total_nominal_cost": 2875.5305526919096
+    }
+   ]
+  },
+  {
+   "assumptions": {
+    "analysis_years": 10,
+    "basis": "nominal",
+    "discount_rate": 0.05,
+    "energy_escalation": 0.02,
+    "inflation_rate": 0.02,
+    "maintenance_escalation": 0.025
+   },
+   "case": "기준 대안 없음 (부가편익만)",
+   "results": [
+    {
+     "discounted_payback": 7.026468886618205,
+     "irr_pct": 11.728433927035203,
+     "label": "신규 설비",
+     "lcc": 587.7970443927213,
+     "npv": 182.2310545006211,
+     "roi_pct": 78.06994493108573,
+     "simple_payback": 6.131207847946046,
+     "total_nominal_cost": 614.8346631205067
+    }
+   ]
+  }
+ ]
+}
